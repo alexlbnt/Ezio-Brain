@@ -81,7 +81,8 @@ var anotacoes = new Anotacoes(caminhoAnotacoes);
 var cerebro = new CerebroComReserva(
     new CerebroClaude(http, anthropicApiKey, anthropicModelo),
     new Gemini(http, geminiApiKey, geminiModelo));
-var conversa = new SessaoConversa(cerebro, ouvido, new FalaDoEzio(), TimeProvider.System);
+var conversa = new SessaoConversa(cerebro, ouvido, new FalaDoEzio(), TimeProvider.System,
+    new FerramentasEzio(new AcoesWindows(monitor, clima, anotacoes)));
 var executor = new ExecutorComandos(
     cerebro,
     clima,

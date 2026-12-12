@@ -25,10 +25,13 @@ public sealed class SessaoConversa
     private readonly IEscuta _escuta;
     private readonly IFalante _falante;
     private readonly TimeProvider _relogio;
+    private readonly IFerramentas? _ferramentas;
     private int _ativa;
 
-    public SessaoConversa(ICerebro cerebro, IEscuta escuta, IFalante falante, TimeProvider relogio)
+    /// <param name="ferramentas">Ações que o cérebro pode executar no PC durante a conversa (null: só conversa).</param>
+    public SessaoConversa(ICerebro cerebro, IEscuta escuta, IFalante falante, TimeProvider relogio, IFerramentas? ferramentas = null)
     {
+        _ferramentas = ferramentas;
         _cerebro = cerebro;
         _escuta = escuta;
         _falante = falante;
@@ -136,7 +139,7 @@ public sealed class SessaoConversa
             resposta = await _cerebro.ConversarAsync(historico, contexto, trecho =>
             {
                 foreach (var f in separador.Acrescentar(trecho)) Enfileirar(f);
-            });
+            }, _ferramentas);
             // Numa falha no meio do caminho, a frase pela metade fica sem ser dita.
             if (!resposta.Falhou && separador.Finalizar() is { } resto) Enfileirar(resto);
         }

@@ -15,7 +15,7 @@ public class CerebroTestes
         public bool Configurado => configurado;
         public Task<RespostaCerebro> PerguntarAsync(string prompt) { Chamadas++; return Task.FromResult(resposta); }
 
-        public Task<RespostaCerebro> ConversarAsync(IReadOnlyList<TurnoConversa> historico, string contexto, Action<string> aoTrecho)
+        public Task<RespostaCerebro> ConversarAsync(IReadOnlyList<TurnoConversa> historico, string contexto, Action<string> aoTrecho, IFerramentas? ferramentas = null)
         {
             Chamadas++;
             foreach (var t in trechos) aoTrecho(t);

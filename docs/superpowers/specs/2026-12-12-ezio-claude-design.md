@@ -9,7 +9,7 @@
 >
 > Ordem das fases: 1 → 2 → 5 → 3 → 4.
 >
-> Progresso: fase 1 concluída (Claude como cérebro, Gemini de reserva). Fase 2 concluída (modo conversa); falta validar com voz real. Fase 5 concluída com Azure Speech (voz neural, Windows de reserva, próxima frase preparada durante a fala), validada com a chave real. Reconhecimento de fala melhor (Whisper etc.) fica para depois.
+> Progresso: fase 1 concluída (Claude como cérebro, Gemini de reserva). Fase 2 concluída (modo conversa); falta validar com voz real. Fase 5 concluída com Azure Speech (voz neural, Windows de reserva, próxima frase preparada durante a fala), validada com a chave real. Reconhecimento de fala melhor (Whisper etc.) fica para depois. Fase 3 concluída (ferramentas na conversa; bloquear a tela pede confirmação); falta validar com voz real.
 
 ## 1. Por que o Ezio parece limitado hoje
 

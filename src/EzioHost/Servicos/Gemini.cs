@@ -29,8 +29,8 @@ public sealed class Gemini : ICerebro
     public Task<RespostaCerebro> PerguntarAsync(string promptDoUsuario) =>
         EnviarAsync(new { contents = new[] { new { parts = new[] { new { text = $"{PromptSistema}\nCONTEXTO: {promptDoUsuario}" } } } } });
 
-    // O Gemini responde de uma vez: o texto todo vai num único trecho.
-    public async Task<RespostaCerebro> ConversarAsync(IReadOnlyList<TurnoConversa> historico, string contexto, Action<string> aoTrecho)
+    // O Gemini responde de uma vez: o texto todo vai num único trecho. Como reserva, não usa ferramentas.
+    public async Task<RespostaCerebro> ConversarAsync(IReadOnlyList<TurnoConversa> historico, string contexto, Action<string> aoTrecho, IFerramentas? ferramentas = null)
     {
         var resposta = await EnviarAsync(new
         {

@@ -1,6 +1,7 @@
 using System.Text;
 using Anthropic;
 using Anthropic.Exceptions;
+using Anthropic.Helpers;
 using Anthropic.Models.Messages;
 
 namespace EzioHost.Servicos;
@@ -27,18 +28,22 @@ public sealed class CerebroClaude : ICerebro
     public Task<RespostaCerebro> PerguntarAsync(string prompt) =>
         PedirAsync(PersonalidadeEzio.Base, [new UserMessageParam { Content = prompt }], null);
 
-    public Task<RespostaCerebro> ConversarAsync(IReadOnlyList<TurnoConversa> historico, string contexto, Action<string> aoTrecho)
+    public Task<RespostaCerebro> ConversarAsync(IReadOnlyList<TurnoConversa> historico, string contexto, Action<string> aoTrecho, IFerramentas? ferramentas = null)
     {
         List<MessageParam> mensagens = historico
             .Select(t => t.DoUsuario
                 ? (MessageParam)new UserMessageParam { Content = t.Texto }
                 : new AssistantMessageParam { Content = t.Texto })
             .ToList();
-        return PedirAsync(PersonalidadeEzio.ParaConversa(contexto), mensagens, aoTrecho);
+        return PedirAsync(PersonalidadeEzio.ParaConversa(contexto, ferramentas != null), mensagens, aoTrecho, ferramentas);
     }
 
+    /// <summary>Quantas vezes o Claude pode usar ferramentas numa mesma resposta.</summary>
+    public const int MaxVoltasComFerramentas = 5;
+
     // Sempre em streaming: a conversa fala as frases à medida que chegam; a pergunta avulsa só junta tudo.
-    private async Task<RespostaCerebro> PedirAsync(string sistema, List<MessageParam> mensagens, Action<string>? aoTrecho)
+    // Com ferramentas, repete: o Claude pede ações, o Ezio executa e devolve os resultados, até ele terminar de responder.
+    private async Task<RespostaCerebro> PedirAsync(string sistema, List<MessageParam> mensagens, Action<string>? aoTrecho, IFerramentas? ferramentas = null)
     {
         if (_cliente == null)
         {
@@ -47,41 +52,83 @@ public sealed class CerebroClaude : ICerebro
         }
         try
         {
-            var parametros = new MessageCreateParams
-            {
-                Model = _modelo,
-                MaxTokens = 2048,
-                System = sistema,
-                // Voz pede resposta rápida: pensar pouco.
-                OutputConfig = new OutputConfig { Effort = Effort.Low },
-                Messages = mensagens,
-            };
+            List<ToolUnion>? ferramentasApi = ferramentas?.Definicoes
+                .Select(d => (ToolUnion)new Tool
+                {
+                    Name = d.Nome,
+                    Description = d.Descricao,
+                    InputSchema = new()
+                    {
+                        Properties = d.Propriedades.ToDictionary(p => p.Key, p => p.Value),
+                        Required = d.Obrigatorias.ToList(),
+                    },
+                })
+                .ToList();
 
             var texto = new StringBuilder();
-            string? motivoFim = null;
-            await foreach (RawMessageStreamEvent evento in _cliente.Messages.CreateStreaming(parametros))
+            for (int volta = 1; ; volta++)
             {
-                if (evento.TryPickContentBlockDelta(out var bloco) && bloco.Delta.TryPickText(out var trecho))
+                var parametros = new MessageCreateParams
                 {
-                    texto.Append(trecho.Text);
-                    aoTrecho?.Invoke(trecho.Text);
-                }
-                else if (evento.TryPickDelta(out var fim) && fim.Delta.StopReason is { } motivo)
-                {
-                    motivoFim = motivo.Raw();
-                }
-            }
+                    Model = _modelo,
+                    MaxTokens = 2048,
+                    System = sistema,
+                    // Voz pede resposta rápida: pensar pouco.
+                    OutputConfig = new OutputConfig { Effort = Effort.Low },
+                    Messages = mensagens,
+                };
+                if (ferramentasApi != null) parametros = parametros with { Tools = ferramentasApi };
 
-            if (motivoFim == "refusal")
-            {
-                Console.WriteLine("[CLAUDE] Recusou responder.");
-                return new RespostaCerebro("Prefiro não responder isso.", true);
+                // O agregador monta a mensagem completa (com pensamento e pedidos de ferramenta intactos)
+                // enquanto o texto já vai sendo repassado para ser falado.
+                var agregador = new MessageContentAggregator();
+                await foreach (RawMessageStreamEvent evento in _cliente.Messages.CreateStreaming(parametros).CollectAsync(agregador))
+                {
+                    if (evento.TryPickContentBlockDelta(out var bloco) && bloco.Delta.TryPickText(out var trecho))
+                    {
+                        texto.Append(trecho.Text);
+                        aoTrecho?.Invoke(trecho.Text);
+                    }
+                }
+                Message mensagem = agregador.Message();
+                string? motivoFim = mensagem.StopReason?.Raw();
+
+                if (motivoFim == "refusal")
+                {
+                    Console.WriteLine("[CLAUDE] Recusou responder.");
+                    return new RespostaCerebro("Prefiro não responder isso.", true);
+                }
+
+                var pedidos = mensagem.Content.Select(b => b.TryPickToolUse(out var uso) ? uso : null).OfType<ToolUseBlock>().ToList();
+                if (motivoFim != "tool_use" || ferramentas == null || pedidos.Count == 0) break;
+                if (volta >= MaxVoltasComFerramentas)
+                {
+                    Console.WriteLine("[CLAUDE] Ferramentas demais numa resposta; parando.");
+                    break;
+                }
+
+                // Termina a frase dita antes da ação ("Vou ver...") para ela ser falada já.
+                if (texto.Length > 0 && !char.IsWhiteSpace(texto[^1]))
+                {
+                    texto.Append(' ');
+                    aoTrecho?.Invoke("\n");
+                }
+
+                mensagens.Add(new AssistantMessageParam { Content = mensagem.Content.Select(b => new ContentBlockParam(b.Json)).ToList() });
+                var resultados = new List<ContentBlockParam>();
+                foreach (var uso in pedidos)
+                {
+                    var resultado = await ferramentas.ExecutarAsync(uso.Name, uso.Input);
+                    Console.WriteLine($"[CLAUDE] Ferramenta {uso.Name}: {resultado.Texto}");
+                    resultados.Add(new ToolResultBlockParam { ToolUseID = uso.ID, Content = resultado.Texto, IsError = resultado.Erro });
+                }
+                mensagens.Add(new UserMessageParam { Content = resultados });
             }
 
             string resposta = texto.ToString().Trim();
             if (resposta.Length == 0)
             {
-                Console.WriteLine($"[CLAUDE] Resposta sem texto (stop_reason={motivoFim}).");
+                Console.WriteLine("[CLAUDE] Resposta sem texto.");
                 return new RespostaCerebro("Não consegui formular uma resposta.", true);
             }
 

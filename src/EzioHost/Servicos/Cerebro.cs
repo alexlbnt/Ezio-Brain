@@ -16,8 +16,9 @@ public interface ICerebro
     /// Próxima fala do Ezio numa conversa. <paramref name="historico"/> alterna usuário e Ezio e termina no usuário.
     /// <paramref name="aoTrecho"/> recebe o texto à medida que chega (pode ser tudo de uma vez).
     /// A resposta devolvida tem o texto completo; se <c>Falhou</c>, o texto é a mensagem de erro, que não passou por <paramref name="aoTrecho"/>.
+    /// Com <paramref name="ferramentas"/>, o cérebro pode agir no PC no meio da resposta (quem não sabe usar, ignora).
     /// </summary>
-    Task<RespostaCerebro> ConversarAsync(IReadOnlyList<TurnoConversa> historico, string contexto, Action<string> aoTrecho);
+    Task<RespostaCerebro> ConversarAsync(IReadOnlyList<TurnoConversa> historico, string contexto, Action<string> aoTrecho, IFerramentas? ferramentas = null);
 }
 
 /// <summary>Texto para falar; <paramref name="Falhou"/> indica que é uma mensagem de erro, não uma resposta.</summary>
@@ -45,11 +46,20 @@ public static class PersonalidadeEzio
         Agora você está numa conversa contínua por voz com o Alex, como numa ligação.
         - O que ele diz chega por reconhecimento de fala e pode ter palavras erradas: interprete com bom senso e, se não fizer sentido, peça para ele repetir.
         - Mantenha o ritmo de conversa: respostas curtas, e só faça uma pergunta de volta quando ajudar.
-        - Nesta conversa você ainda não consegue agir no computador (música, volume, abrir programas, anotações). Se ele pedir, diga que isso ainda não funciona no modo conversa e que ele pode sair dizendo "tchau Ezio" e usar o comando de voz.
         - Para encerrar, ele diz "tchau Ezio". Não precisa lembrar isso a cada resposta.
         """;
 
-    public static string ParaConversa(string contexto) => $"{Base}{Conversa}\nContexto: {contexto}";
+    public const string ComFerramentas = """
+        - Você pode agir no PC com as ferramentas (música, volume, programas, anotações, clima, status do PC, texto copiado, bloquear a tela). Use-as quando ele pedir ou quando a resposta depender delas, sem pedir licença, e confirme em poucas palavras o que fez.
+        - Nunca diga que fez algo que nenhuma ferramenta fez.
+        """;
+
+    public const string SemFerramentas = """
+        - Agora você não consegue agir no computador (música, volume, abrir programas, anotações). Se ele pedir, diga que isso não está disponível no momento.
+        """;
+
+    public static string ParaConversa(string contexto, bool comFerramentas = false) =>
+        $"{Base}{Conversa}{(comFerramentas ? ComFerramentas : SemFerramentas)}\nContexto: {contexto}";
 }
 
 /// <summary>
@@ -73,12 +83,12 @@ public sealed class CerebroComReserva : ICerebro
     public Task<RespostaCerebro> PerguntarAsync(string prompt) =>
         ComReservaAsync(c => c.PerguntarAsync(prompt), () => false);
 
-    public Task<RespostaCerebro> ConversarAsync(IReadOnlyList<TurnoConversa> historico, string contexto, Action<string> aoTrecho)
+    public Task<RespostaCerebro> ConversarAsync(IReadOnlyList<TurnoConversa> historico, string contexto, Action<string> aoTrecho, IFerramentas? ferramentas = null)
     {
         bool algoFoiDito = false;
         void Repassar(string trecho) { algoFoiDito = true; aoTrecho(trecho); }
         // Se o principal já falou parte da resposta, a reserva começaria outra do zero: melhor parar no erro.
-        return ComReservaAsync(c => c.ConversarAsync(historico, contexto, Repassar), () => algoFoiDito);
+        return ComReservaAsync(c => c.ConversarAsync(historico, contexto, Repassar, ferramentas), () => algoFoiDito);
     }
 
     private async Task<RespostaCerebro> ComReservaAsync(Func<ICerebro, Task<RespostaCerebro>> perguntar, Func<bool> semVolta)

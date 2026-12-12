@@ -37,12 +37,14 @@ public class SessaoConversaTestes
     {
         private readonly Queue<(string[] Trechos, bool Falhou)> _respostas = new(respostas);
         public readonly List<TurnoConversa[]> Historicos = [];
+        public IFerramentas? FerramentasRecebidas;
         public string Nome => "Falso";
         public bool Configurado => true;
         public Task<RespostaCerebro> PerguntarAsync(string prompt) => throw new NotSupportedException();
 
-        public Task<RespostaCerebro> ConversarAsync(IReadOnlyList<TurnoConversa> historico, string contexto, Action<string> aoTrecho)
+        public Task<RespostaCerebro> ConversarAsync(IReadOnlyList<TurnoConversa> historico, string contexto, Action<string> aoTrecho, IFerramentas? ferramentas = null)
         {
+            FerramentasRecebidas = ferramentas;
             Historicos.Add(historico.ToArray());
             var (trechos, falhou) = _respostas.Dequeue();
             if (falhou) return Task.FromResult(new RespostaCerebro("Erro de conexão.", true));
@@ -81,6 +83,19 @@ public class SessaoConversaTestes
         Assert.Equal((1, 1), (escuta.Pausas, escuta.Retomadas));
         Assert.All(escuta.Esperas, e => Assert.Equal(SessaoConversa.EsperaPorFala, e));
         Assert.False(sessao.Ativa);
+    }
+
+    [Fact]
+    public async Task Repassa_as_ferramentas_ao_cerebro()
+    {
+        var cerebro = new CerebroRoteirizado((["Feito."], false));
+        var ferramentas = new FerramentasEzio(new AcoesFalsas());
+        var sessao = new SessaoConversa(cerebro, new EscutaFalsa(ResultadoEscuta.DeFrase("próxima música"), ResultadoEscuta.DeFrase("tchau")),
+            new FalanteFalso(), new FakeTimeProvider(), ferramentas);
+
+        await sessao.ConversarAsync();
+
+        Assert.Same(ferramentas, cerebro.FerramentasRecebidas);
     }
 
     [Fact]

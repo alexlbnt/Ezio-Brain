@@ -21,8 +21,13 @@ public sealed class EstadoIlha : INotifyPropertyChanged
     private bool _mouseDentro;
     private bool _respostaEmAndamento;
     private DateTimeOffset? _prazoParaFechar;
+    private long _minutoAvisado;
 
-    public EstadoIlha(TimeProvider relogio) => _relogio = relogio;
+    public EstadoIlha(TimeProvider relogio)
+    {
+        _relogio = relogio;
+        _minutoAvisado = MinutoAtual();
+    }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -37,6 +42,9 @@ public sealed class EstadoIlha : INotifyPropertyChanged
     public Cartao CartaoAtual { get => _cartaoAtual; set => Definir(ref _cartaoAtual, value); }
 
     public bool Aberta => _aberta;
+
+    /// Hora local do cartão Início e base do "há X min" da Conversa.
+    public DateTimeOffset Agora => _relogio.GetLocalNow();
 
     public void Aplicar(Evento evento)
     {
@@ -111,8 +119,21 @@ public sealed class EstadoIlha : INotifyPropertyChanged
 
     public void CartaoAnterior() => CartaoAtual = (Cartao)(((int)CartaoAtual + TotalDeCartoes - 1) % TotalDeCartoes);
 
-    /// O prazo dos 6 s não gera evento; a UI chama isto a cada ~250 ms.
-    public void Tique() => Reavaliar();
+    /// O prazo dos 6 s e a passagem do tempo não geram evento; a UI chama isto a cada ~250 ms.
+    public void Tique()
+    {
+        // A tela só mostra minutos: avisar a cada tique redesenharia os cartões à toa.
+        var minuto = MinutoAtual();
+        if (minuto != _minutoAvisado)
+        {
+            _minutoAvisado = minuto;
+            Avisar(nameof(Agora));
+        }
+
+        Reavaliar();
+    }
+
+    private long MinutoAtual() => _relogio.GetUtcNow().ToUnixTimeSeconds() / 60;
 
     private void AoFalar(EventoFala fala)
     {

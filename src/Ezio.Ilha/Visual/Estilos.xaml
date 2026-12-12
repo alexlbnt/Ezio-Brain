@@ -1,0 +1,104 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:v="clr-namespace:Ezio.Ilha.Visual">
+
+    <!-- Cores do modelo escolhido (painel-aberto.html, opção B). -->
+    <SolidColorBrush x:Key="Azul" Color="#7dd3fc" />
+    <SolidColorBrush x:Key="Texto" Color="#e2e8f0" />
+    <SolidColorBrush x:Key="TextoApagado" Color="#94a3b8" />
+    <SolidColorBrush x:Key="FundoDoCartao" Color="#111827" />
+    <SolidColorBrush x:Key="Trilho" Color="#1f2937" />
+    <SolidColorBrush x:Key="PontoApagado" Color="#334155" />
+
+    <v:NomeDoCartaoEmMaiusculas x:Key="NomeDoCartao" />
+    <v:VisivelNoCartao x:Key="VisivelNoCartao" />
+    <v:CartaoAtivo x:Key="CartaoAtivo" />
+    <v:HaQuantoTempo x:Key="HaQuantoTempo" />
+    <v:TextoAoLadoDosOlhos x:Key="TextoAoLadoDosOlhos" />
+    <v:TextoDaMusica x:Key="TextoDaMusica" />
+    <v:RamLivre x:Key="RamLivre" />
+    <v:PercentualDeRamLivre x:Key="PercentualDeRamLivre" />
+    <v:VisivelSeTem x:Key="VisivelSeTem" />
+    <v:VisivelSeAberta x:Key="VisivelSeAberta" />
+
+    <Style x:Key="Rotulo" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{StaticResource Azul}" />
+        <Setter Property="FontSize" Value="10" />
+    </Style>
+
+    <Style x:Key="Apagado" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{StaticResource TextoApagado}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+
+    <!-- Barrinha de CPU/RAM. -->
+    <Style x:Key="Medidor" TargetType="ProgressBar">
+        <Setter Property="Height" Value="5" />
+        <Setter Property="Margin" Value="0,4,0,0" />
+        <Setter Property="Maximum" Value="100" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ProgressBar">
+                    <Grid>
+                        <Border x:Name="PART_Track" Background="{StaticResource Trilho}" CornerRadius="3" />
+                        <Border x:Name="PART_Indicator" Background="{StaticResource Azul}" CornerRadius="3"
+                                HorizontalAlignment="Left" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Botões sem foco nem moldura: a ilha nunca deve pegar o teclado. -->
+    <Style x:Key="BotaoMusica" TargetType="Button">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FontFamily" Value="Segoe UI Symbol" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Foreground" Value="{StaticResource Texto}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border Background="Transparent" Padding="10,2">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter Property="Foreground" Value="{StaticResource Azul}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Pontinho de troca de cartão; a área clicável é maior que a bolinha de 6 px.
+         A cor fica no Foreground do botão porque o gatilho do estilo enxerga o Tag do próprio botão. -->
+    <Style x:Key="Ponto" TargetType="Button">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Foreground" Value="{StaticResource PontoApagado}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border Background="Transparent" Width="11" Height="12">
+                        <Ellipse Width="6" Height="6" Fill="{TemplateBinding Foreground}" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <DataTrigger Value="True">
+                <DataTrigger.Binding>
+                    <MultiBinding Converter="{StaticResource CartaoAtivo}">
+                        <Binding Path="Tag" RelativeSource="{RelativeSource Self}" />
+                        <Binding Path="CartaoAtual" />
+                    </MultiBinding>
+                </DataTrigger.Binding>
+                <Setter Property="Foreground" Value="{StaticResource Azul}" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+</ResourceDictionary>

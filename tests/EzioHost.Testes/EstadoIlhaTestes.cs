@@ -217,4 +217,20 @@ public class EstadoIlhaTestes
 
         Assert.Contains(nameof(EstadoIlha.Aberta), avisos);
     }
+
+    [Fact]
+    public void Tique_avisa_Agora_so_quando_o_minuto_muda()
+    {
+        var avisos = new List<string?>();
+        _ilha.PropertyChanged += (_, e) => avisos.Add(e.PropertyName);
+
+        _relogio.Advance(TimeSpan.FromSeconds(30));
+        _ilha.Tique();
+        Assert.DoesNotContain(nameof(EstadoIlha.Agora), avisos);
+
+        _relogio.Advance(TimeSpan.FromSeconds(30));
+        _ilha.Tique();
+        Assert.Single(avisos, nameof(EstadoIlha.Agora));
+        Assert.Equal(_relogio.GetLocalNow(), _ilha.Agora);
+    }
 }

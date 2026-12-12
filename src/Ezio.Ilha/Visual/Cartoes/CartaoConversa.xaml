@@ -1,0 +1,26 @@
+<UserControl x:Class="Ezio.Ilha.Visual.Cartoes.CartaoConversa"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <DockPanel Visibility="{Binding Dados.Conversa, Converter={StaticResource VisivelSeTem}, FallbackValue=Collapsed}">
+            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Rotulo}">
+                <TextBlock.Text>
+                    <MultiBinding Converter="{StaticResource HaQuantoTempo}">
+                        <Binding Path="Dados.Conversa.Quando" />
+                        <Binding Path="Agora" />
+                    </MultiBinding>
+                </TextBlock.Text>
+            </TextBlock>
+            <!-- Sem "você disse" quando a resposta veio sem comando antes (ex.: erro do ditado). -->
+            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Apagado}" Margin="0,2,0,0"
+                       Visibility="{Binding Dados.Conversa.FraseOuvida, Converter={StaticResource VisivelSeTem}, FallbackValue=Collapsed}">
+                <Run Text="Você: " /><Run Text="{Binding Dados.Conversa.FraseOuvida, Mode=OneWay}" />
+            </TextBlock>
+            <!-- Último filho ocupa o resto do cartão: respostas longas terminam em reticências. -->
+            <TextBlock Margin="0,2,0,0" TextWrapping="Wrap" TextTrimming="WordEllipsis"
+                       Text="{Binding Dados.Conversa.Resposta, StringFormat='“{0}”'}" />
+        </DockPanel>
+        <TextBlock Style="{StaticResource Apagado}" Text="Nenhuma conversa ainda" VerticalAlignment="Center"
+                   Visibility="{Binding Dados.Conversa, Converter={StaticResource VisivelSeTem}, ConverterParameter=vazio, FallbackValue=Visible}" />
+    </Grid>
+</UserControl>

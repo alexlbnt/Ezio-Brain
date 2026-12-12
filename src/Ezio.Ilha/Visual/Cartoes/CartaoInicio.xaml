@@ -1,0 +1,12 @@
+<UserControl x:Class="Ezio.Ilha.Visual.Cartoes.CartaoInicio"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel VerticalAlignment="Center">
+        <!-- Agora avança pelo Tique da janela, uma vez por minuto. -->
+        <TextBlock Text="{Binding Agora, StringFormat='{}{0:HH:mm}'}"
+                   FontSize="28" FontWeight="SemiBold" Foreground="White" />
+        <TextBlock Style="{StaticResource Apagado}">
+            <Run Text="Goiânia " /><Run Text="{Binding Dados.Clima, Mode=OneWay, TargetNullValue='—', FallbackValue='—'}" />
+        </TextBlock>
+    </StackPanel>
+</UserControl>

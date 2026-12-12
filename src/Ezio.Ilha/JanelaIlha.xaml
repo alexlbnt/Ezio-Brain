@@ -1,0 +1,86 @@
+<Window x:Class="Ezio.Ilha.JanelaIlha"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="clr-namespace:Ezio.Ilha.Visual"
+        xmlns:c="clr-namespace:Ezio.Ilha.Visual.Cartoes"
+        xmlns:e="clr-namespace:Ezio.Ilha.Estado"
+        Title="Ezio"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Topmost="True" ShowInTaskbar="False" ShowActivated="False" ResizeMode="NoResize" Focusable="False"
+        Width="380" SizeToContent="Height"
+        Language="pt-BR" UseLayoutRounding="True"
+        FontFamily="Segoe UI" FontSize="12" Foreground="{StaticResource Texto}">
+    <!--
+        Largura fixa (a da pílula mais larga) e altura pelo conteúdo: a janela só cresce para baixo,
+        então não precisa ser recentralizada a cada quadro da animação. O fundo transparente e sem
+        Background na raiz deixa os cliques fora da pílula passarem para a janela de baixo.
+    -->
+    <Border x:Name="Pilula" Background="#000" CornerRadius="18" ClipToBounds="True"
+            HorizontalAlignment="Center" VerticalAlignment="Top" Width="140" Height="36"
+            MouseEnter="Pilula_MouseEnter" MouseLeave="Pilula_MouseLeave" MouseWheel="Pilula_MouseWheel">
+        <Grid>
+            <!-- Fechada: olhos e, quando há, a fala ou o "ouvindo…" ao lado. -->
+            <Grid x:Name="ConteudoFechado" Height="36" Margin="16,0" VerticalAlignment="Top" HorizontalAlignment="Center"
+                  Visibility="{Binding Aberta, Converter={StaticResource VisivelSeAberta}, ConverterParameter=fechada}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <v:Olhos VerticalAlignment="Center" Humor="{Binding Dados.Rosto, FallbackValue=Normal}" Conectado="{Binding Conectado}" />
+                <TextBlock x:Name="TextoFechado" Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"
+                           Visibility="{Binding Text, RelativeSource={RelativeSource Self}, Converter={StaticResource VisivelSeTem}}">
+                    <TextBlock.Text>
+                        <MultiBinding Converter="{StaticResource TextoAoLadoDosOlhos}">
+                            <Binding Path="TextoNaPilula" />
+                            <Binding Path="Dados.Rosto" />
+                        </MultiBinding>
+                    </TextBlock.Text>
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding TextoNaPilula}" Value="{x:Null}" />
+                                        <Condition Binding="{Binding Dados.Rosto}" Value="Ouvindo" />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Foreground" Value="{StaticResource Azul}" />
+                                </MultiDataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Grid>
+
+            <!-- Aberta: cabeçalho, um cartão por vez e os pontinhos (painel-aberto.html, opção B). -->
+            <Border x:Name="ConteudoAberto" Width="260" Padding="16,12" VerticalAlignment="Top" HorizontalAlignment="Center"
+                    Visibility="{Binding Aberta, Converter={StaticResource VisivelSeAberta}}">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                        <v:Olhos VerticalAlignment="Center" Humor="{Binding Dados.Rosto, FallbackValue=Normal}" Conectado="{Binding Conectado}" />
+                        <TextBlock Style="{StaticResource Rotulo}" Margin="10,0,0,0" VerticalAlignment="Center"
+                                   Text="{Binding CartaoAtual, Converter={StaticResource NomeDoCartao}}" />
+                    </StackPanel>
+
+                    <Border Background="{StaticResource FundoDoCartao}" CornerRadius="14" Padding="10" Height="104">
+                        <Grid>
+                            <c:CartaoInicio Visibility="{Binding CartaoAtual, Converter={StaticResource VisivelNoCartao}, ConverterParameter=Inicio}" />
+                            <c:CartaoMusica x:Name="CartaoMusica" Visibility="{Binding CartaoAtual, Converter={StaticResource VisivelNoCartao}, ConverterParameter=Musica}" />
+                            <c:CartaoMeuPc Visibility="{Binding CartaoAtual, Converter={StaticResource VisivelNoCartao}, ConverterParameter=MeuPc}" />
+                            <c:CartaoConversa Visibility="{Binding CartaoAtual, Converter={StaticResource VisivelNoCartao}, ConverterParameter=Conversa}" />
+                            <c:CartaoAnotacoes Visibility="{Binding CartaoAtual, Converter={StaticResource VisivelNoCartao}, ConverterParameter=Anotacoes}" />
+                        </Grid>
+                    </Border>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,0">
+                        <Button Style="{StaticResource Ponto}" Tag="{x:Static e:Cartao.Inicio}" Click="Ponto_Click" />
+                        <Button Style="{StaticResource Ponto}" Tag="{x:Static e:Cartao.Musica}" Click="Ponto_Click" />
+                        <Button Style="{StaticResource Ponto}" Tag="{x:Static e:Cartao.MeuPc}" Click="Ponto_Click" />
+                        <Button Style="{StaticResource Ponto}" Tag="{x:Static e:Cartao.Conversa}" Click="Ponto_Click" />
+                        <Button Style="{StaticResource Ponto}" Tag="{x:Static e:Cartao.Anotacoes}" Click="Ponto_Click" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

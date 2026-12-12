@@ -30,9 +30,9 @@ public class ClimaTestes
         var relogio = new FakeTimeProvider();
         var clima = new Clima(new HttpClient(manipulador), relogio);
 
-        Assert.Equal("31.2°C", await clima.TemperaturaGoianiaAsync());
+        Assert.Equal("31,2°C", await clima.TemperaturaGoianiaAsync());
         relogio.Advance(TimeSpan.FromMinutes(14));
-        Assert.Equal("31.2°C", await clima.TemperaturaGoianiaAsync());
+        Assert.Equal("31,2°C", await clima.TemperaturaGoianiaAsync());
 
         Assert.Equal(1, manipulador.Chamadas);
     }
@@ -59,7 +59,7 @@ public class ClimaTestes
 
         Assert.Equal("sem dados", await clima.TemperaturaGoianiaAsync());
         manipulador.Falhar = false;
-        Assert.Equal("31.2°C", await clima.TemperaturaGoianiaAsync());
+        Assert.Equal("31,2°C", await clima.TemperaturaGoianiaAsync());
 
         Assert.Equal(2, manipulador.Chamadas);
     }

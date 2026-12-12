@@ -12,6 +12,8 @@ public sealed class ColetorPeriodico
 {
     private static readonly TimeSpan Intervalo = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan IntervaloClima = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan IntervaloClimaAposFalha = TimeSpan.FromMinutes(1);
+    private const string ClimaSemDados = "sem dados";
     private const int LinhasDeAnotacoes = 5;
 
     private readonly BarramentoEventos _barramento;
@@ -22,6 +24,7 @@ public sealed class ColetorPeriodico
 
     private InfoMusica? _ultimaMusica;
     private IReadOnlyList<string>? _ultimasAnotacoes;
+    private string? _ultimoClima;
     private DateTimeOffset _proximoClima;
     private Task _consultaClima = Task.CompletedTask;
 
@@ -73,14 +76,27 @@ public sealed class ColetorPeriodico
         // O clima roda à parte: uma consulta lenta (timeout de 30 s) não pode atrasar a telemetria.
         if (_relogio.GetUtcNow() >= _proximoClima && _consultaClima.IsCompleted)
         {
-            _proximoClima = _relogio.GetUtcNow() + IntervaloClima;
+            _proximoClima = _relogio.GetUtcNow() + IntervaloClima; // ajustado em AtualizarClimaAsync se falhar
             _consultaClima = AtualizarClimaAsync();
         }
     }
 
     private async Task AtualizarClimaAsync()
     {
-        try { _barramento.Publicar(new EventoClima(await _clima.TemperaturaGoianiaAsync())); }
+        try
+        {
+            string temperatura = await _clima.TemperaturaGoianiaAsync();
+
+            // Falha não pode deixar a ilha 15 min sem clima (ex.: rede ainda subindo na inicialização):
+            // tenta de novo em 1 min. Sucesso mantém os 15 min.
+            if (temperatura == ClimaSemDados) _proximoClima = _relogio.GetUtcNow() + IntervaloClimaAposFalha;
+
+            if (temperatura != _ultimoClima)
+            {
+                _ultimoClima = temperatura;
+                _barramento.Publicar(new EventoClima(temperatura));
+            }
+        }
         catch (Exception ex) { Console.WriteLine($"[COLETOR] Falha no clima: {ex.Message}"); }
     }
 }

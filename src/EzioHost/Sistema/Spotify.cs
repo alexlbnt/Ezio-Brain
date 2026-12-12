@@ -40,21 +40,30 @@ public static class Spotify
         try
         {
             // Método 1: busca direta pelo processo Spotify com título de janela
-            var spotifyProc = Process.GetProcessesByName("Spotify")
-                                     .FirstOrDefault(p => !string.IsNullOrEmpty(p.MainWindowTitle));
-
-            if (spotifyProc != null) return spotifyProc.MainWindowTitle;
-
-            // Método 2 (backup): varredura geral, caso o nome do processo seja diferente
-            foreach (var p in Process.GetProcesses())
+            var porNome = Process.GetProcessesByName("Spotify");
+            try
             {
-                if (!string.IsNullOrEmpty(p.MainWindowTitle)
-                    && p.MainWindowTitle.Contains('-')
-                    && p.ProcessName.ToLower().Contains("spotify"))
+                var spotifyProc = porNome.FirstOrDefault(p => !string.IsNullOrEmpty(p.MainWindowTitle));
+                if (spotifyProc != null) return spotifyProc.MainWindowTitle;
+            }
+            finally { foreach (var p in porNome) p.Dispose(); }
+
+            // Método 2 (backup): varredura geral, caso o nome do processo seja diferente.
+            // Roda a cada 2 s, então todo Process não devolvido é liberado (senão vaza handles).
+            var todos = Process.GetProcesses();
+            try
+            {
+                foreach (var p in todos)
                 {
-                    return p.MainWindowTitle;
+                    if (!string.IsNullOrEmpty(p.MainWindowTitle)
+                        && p.MainWindowTitle.Contains('-')
+                        && p.ProcessName.ToLower().Contains("spotify"))
+                    {
+                        return p.MainWindowTitle;
+                    }
                 }
             }
+            finally { foreach (var p in todos) p.Dispose(); }
         }
         catch { } // chamado a cada poucos segundos pelo relógio: falhar em silêncio é o esperado
 

@@ -31,8 +31,8 @@ public sealed class Clima
             var json = await _http.GetStringAsync(Url);
             using var doc = JsonDocument.Parse(json);
             double temp = doc.RootElement.GetProperty("current_weather").GetProperty("temperature").GetDouble();
-            // Cultura invariante: o formato do evento é "31.2°C" independente do idioma do Windows.
-            _cache = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{temp}°C");
+            // pt-BR explícito: é o texto que o usuário ouve e vê ("31,2°C"), independente do idioma do Windows.
+            _cache = string.Create(new System.Globalization.CultureInfo("pt-BR"), $"{temp}°C");
             _cacheEm = _relogio.GetUtcNow();
             return _cache;
         }

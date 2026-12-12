@@ -34,13 +34,16 @@ public partial class App : Application
     private bool _telaCheia;
     private bool _saindo;
 
-    // Mesma ordem do núcleo: user-secrets primeiro, depois a variável de ambiente.
+    // Mesma ordem do núcleo: user-secrets primeiro, depois as variáveis de ambiente (Ezio__ApiToken é a
+    // forma do configurador do .NET; EZIO_API_TOKEN é a forma curta).
     public static string? LerToken()
     {
         var configuracao = new ConfigurationBuilder()
             .AddUserSecrets(typeof(App).Assembly, optional: true)
             .Build();
-        return configuracao["Ezio:ApiToken"] ?? Environment.GetEnvironmentVariable("EZIO_API_TOKEN");
+        return configuracao["Ezio:ApiToken"]
+            ?? Environment.GetEnvironmentVariable("Ezio__ApiToken")
+            ?? Environment.GetEnvironmentVariable("EZIO_API_TOKEN");
     }
 
     protected override void OnStartup(StartupEventArgs e)
@@ -61,7 +64,9 @@ public partial class App : Application
 
         var token = LerToken();
 
-        _bandeja = new Bandeja(new InicioComWindows(Environment.ProcessPath!), AlternarPelaBandeja, Sair);
+        // Sair adiado: descartar o menu/ícone de dentro do próprio clique deixaria o menu morrer pela metade.
+        _bandeja = new Bandeja(new InicioComWindows(Environment.ProcessPath!), AlternarPelaBandeja,
+            () => Dispatcher.BeginInvoke(Sair));
 
         _nucleo = new GerenciadorNucleo(AppContext.BaseDirectory, () => NucleoNoArAsync(token),
             new PoliticaReinicio(TimeProvider.System));

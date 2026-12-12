@@ -55,9 +55,10 @@ public static class Spotify
             {
                 foreach (var p in todos)
                 {
-                    if (!string.IsNullOrEmpty(p.MainWindowTitle)
-                        && p.MainWindowTitle.Contains('-')
-                        && p.ProcessName.ToLower().Contains("spotify"))
+                    // Nome primeiro: ler MainWindowTitle de todo processo, a cada 2 s, é caro.
+                    if (p.ProcessName.Contains("spotify", StringComparison.OrdinalIgnoreCase)
+                        && !string.IsNullOrEmpty(p.MainWindowTitle)
+                        && p.MainWindowTitle.Contains('-'))
                     {
                         return p.MainWindowTitle;
                     }

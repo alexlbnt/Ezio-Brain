@@ -79,9 +79,12 @@ Com um app em tela cheia (vídeo em F11, jogo, apresentação) a ilha some sozin
 | POST   | `/api/next`      | Próxima música                              |
 | POST   | `/api/anterior`  | Música anterior                             |
 | POST   | `/api/playpause` | Tocar / pausar                              |
+| WS     | `/eventos`       | Canal de eventos em tempo real (JSON)       |
 
 Com `Ezio:ApiToken` configurado, toda chamada precisa do header `X-Ezio-Token: <segredo>`; sem ele, a resposta é `401`.
 Sem token configurado a API fica aberta para a rede local (um aviso aparece no console ou no log do núcleo).
+
+O `/eventos` segue a mesma regra do token (`X-Ezio-Token` quando configurado); sem token, só aceita conexões de loopback. Requisições com header `Origin` (navegadores) são recusadas.
 
 ## 🗂️ Estrutura do projeto
 

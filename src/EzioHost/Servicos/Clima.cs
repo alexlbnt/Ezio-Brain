@@ -21,7 +21,7 @@ public sealed class Clima
         _relogio = relogio;
     }
 
-    /// <summary>Ex.: "27.4°C", ou "sem dados" se a consulta falhar.</summary>
+    /// <summary>Ex.: "27,4°C", ou "sem dados" se a consulta falhar.</summary>
     public async Task<string> TemperaturaGoianiaAsync()
     {
         if (_cache != null && _relogio.GetUtcNow() - _cacheEm < Validade) return _cache;

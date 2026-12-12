@@ -42,7 +42,7 @@ public static class EventosApi
             // Quando um lado termina, o outro é cancelado: não sobra tarefa pendurada.
             await Task.WhenAny(leitura, envio);
             encerrar.Cancel();
-            try { await Task.WhenAll(leitura, envio); } catch (OperationCanceledException) { } catch (WebSocketException) { }
+            try { await Task.WhenAll(leitura, envio); } catch (OperationCanceledException) { } catch (WebSocketException) { } catch (IOException) { }
 
             if (socket.State is WebSocketState.Open or WebSocketState.CloseReceived)
             {

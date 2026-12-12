@@ -2,6 +2,7 @@ using System.Net.WebSockets;
 using System.IO;
 using System.Text;
 using Ezio.Contratos;
+using Ezio.Ilha.Sistema;
 
 namespace Ezio.Ilha.Conexao;
 
@@ -28,17 +29,24 @@ public sealed class ClienteEzio
 
     public async Task RodarAsync(CancellationToken ct)
     {
+        // Uma linha no log por queda, não uma a cada 3 s de tentativa: o núcleo fora do ar não pode encher o disco.
+        var queda = false;
         while (!ct.IsCancellationRequested)
         {
             try
             {
-                await ConectarELerAsync(ct);
+                await ConectarELerAsync(ct, () => queda = false);
             }
             catch (Exception e) when (!ct.IsCancellationRequested)
             {
                 // Qualquer falha fora do cancelamento pedido (conexão recusada, queda, timeout) é conexão perdida;
                 // se o loop morresse aqui, ninguém reconectaria (a chamada é fire-and-forget).
-                System.Diagnostics.Debug.WriteLine($"[ilha] conexão perdida: {e.Message}");
+                if (!queda)
+                {
+                    queda = true;
+                    // Um 401 (token errado ou ausente) aparece aqui; sem o log a ilha ficaria cinza sem explicação.
+                    LogIlha.Escrever($"conexão com o núcleo falhou: {e.Message}");
+                }
             }
             catch (Exception)
             {
@@ -88,7 +96,7 @@ public sealed class ClienteEzio
         }
     }
 
-    private async Task ConectarELerAsync(CancellationToken ct)
+    private async Task ConectarELerAsync(CancellationToken ct, Action aoConectar)
     {
         // ClientWebSocket não envia Origin por padrão, e o núcleo recusa quem envia.
         using var socket = new ClientWebSocket();
@@ -96,6 +104,7 @@ public sealed class ClienteEzio
             socket.Options.SetRequestHeader("X-Ezio-Token", _token);
 
         await socket.ConnectAsync(_endereco, ct);
+        aoConectar(); // conectou: a próxima falha é uma queda nova e volta a ser registrada
 
         var buffer = new byte[16 * 1024];
         using var mensagem = new MemoryStream();

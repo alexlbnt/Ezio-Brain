@@ -32,7 +32,17 @@ string AI_URL = $"https://generativelanguage.googleapis.com/v1beta/models/{AI_MO
 if (string.IsNullOrWhiteSpace(geminiApiKey))
     Console.WriteLine("[EZIO] AVISO: chave do Gemini não configurada. Rode: dotnet user-secrets set \"Gemini:ApiKey\" \"<sua-chave>\"");
 
-string caminhoMemoria = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "ezio_memoria.txt");
+// Token que o relógio (ESP8266) envia no header X-Ezio-Token. Sem token configurado a API
+// continua aberta (compatível com o firmware atual), mas com aviso no console.
+//   dotnet user-secrets set "Ezio:ApiToken" "<um-segredo-qualquer>"
+string? apiToken = builder.Configuration["Ezio:ApiToken"] ?? Environment.GetEnvironmentVariable("EZIO_API_TOKEN");
+if (string.IsNullOrWhiteSpace(apiToken))
+    Console.WriteLine("[EZIO] AVISO: API sem token; qualquer aparelho da rede pode usá-la. Rode: dotnet user-secrets set \"Ezio:ApiToken\" \"<segredo>\"");
+
+// Um HttpClient só, reaproveitado (criar um por chamada esgota sockets com o tempo).
+var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+
+string caminhoMemoria =Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "ezio_memoria.txt");
 
 // ================= SENSORES =================
 var cpuCounter = new PerformanceCounter("Processor", "% Processor Time", "_Total");
@@ -359,15 +369,14 @@ async Task<string> PegarClimaGoiania()
 {
     try 
     {
-        using var client = new HttpClient();
         string url = "https://api.open-meteo.com/v1/forecast?latitude=-16.6869&longitude=-49.2648&current_weather=true";
-        var json = await client.GetStringAsync(url);
+        var json = await http.GetStringAsync(url);
         using var doc = JsonDocument.Parse(json);
         var current = doc.RootElement.GetProperty("current_weather");
         double temp = current.GetProperty("temperature").GetDouble();
         return $"{temp}°C";
     }
-    catch { return "sem dados"; }
+    catch (Exception ex) { Console.WriteLine($"[CLIMA] Falha: {ex.Message}"); return "sem dados"; }
 }
 
 string PegarTextoClipboard()
@@ -375,9 +384,11 @@ string PegarTextoClipboard()
     try {
         var psi = new ProcessStartInfo { FileName = "powershell", Arguments = "-NoProfile -Command \"Get-Clipboard | Out-String\"", RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
         using var process = Process.Start(psi);
+        if (process == null) return "";
+        var leitura = process.StandardOutput.ReadToEndAsync(); // ler antes de esperar evita travar com textos grandes
         if (!process.WaitForExit(3000)) { process.Kill(); return ""; }
-        return process.StandardOutput.ReadToEnd().Trim();
-    } catch { return ""; }
+        return leitura.Result.Trim();
+    } catch (Exception ex) { Console.WriteLine($"[CLIPBOARD] Falha: {ex.Message}"); return ""; }
 }
 
 async Task<string> PerguntarAoGemini(string promptDoUsuario)
@@ -388,7 +399,6 @@ async Task<string> PerguntarAoGemini(string promptDoUsuario)
         return "Minha chave do Gemini não está configurada.";
     }
     try {
-        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
         string promptFinal = @"SYSTEM: Você é o Ezio, IA do Alex. Responda em Português do Brasil. Fale de forma FLUIDA, como uma pessoa real, não como um robô. Use frases curtas. Não use asteriscos.";
 
         var requestData = new { contents = new[] { new { parts = new[] { new { text = $"{promptFinal}\nCONTEXTO: {promptDoUsuario}" } } } } };
@@ -397,7 +407,7 @@ async Task<string> PerguntarAoGemini(string promptDoUsuario)
             Content = new StringContent(JsonSerializer.Serialize(requestData), Encoding.UTF8, "application/json")
         };
         request.Headers.Add("x-goog-api-key", geminiApiKey); // no header, não na URL
-        using var response = await client.SendAsync(request);
+        using var response = await http.SendAsync(request);
         string corpo = await response.Content.ReadAsStringAsync();
 
         if (response.IsSuccessStatusCode) {
@@ -452,7 +462,7 @@ Task FalarAsync(string texto)
             if (voz != null) synth.SelectVoice(voz.VoiceInfo.Name);
             
             synth.Speak(texto);
-        } catch {}
+        } catch (Exception ex) { Console.WriteLine($"[VOZ] Falha ao falar: {ex.Message}"); }
     });
 }
 
@@ -462,7 +472,17 @@ void Responder(string texto) => _ = FalarAsync(texto);
 //                          APIS PARA O RELÓGIO (ARDUINO)
 // ====================================================================================
 
-app.MapGet("/api/status", () => 
+var api = app.MapGroup("/api");
+api.AddEndpointFilter(async (ctx, next) =>
+{
+    if (string.IsNullOrWhiteSpace(apiToken)) return await next(ctx);
+    string? recebido = ctx.HttpContext.Request.Headers["X-Ezio-Token"];
+    bool ok = recebido != null && System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+        Encoding.UTF8.GetBytes(recebido), Encoding.UTF8.GetBytes(apiToken));
+    return ok ? await next(ctx) : Results.Unauthorized();
+});
+
+api.MapGet("/status", () =>
 {
     // Verifica se houve interação nos últimos 10 segundos
     bool active = (DateTime.Now - lastVoiceInteraction).TotalSeconds < 10;
@@ -480,14 +500,14 @@ app.MapGet("/api/status", () =>
 });
 
 // Endpoint para passar música pelo relógio
-app.MapPost("/api/next", () => {
+api.MapPost("/next", () => {
     keybd_event(VK_MEDIA_NEXT_TRACK, 0, 0, 0);
     keybd_event(VK_MEDIA_NEXT_TRACK, 0, KEYEVENTF_KEYUP, 0);
     return Results.Ok();
 });
 
 // Endpoint para Play/Pause
-app.MapPost("/api/playpause", () => {
+api.MapPost("/playpause", () => {
     keybd_event(VK_MEDIA_PLAY_PAUSE, 0, 0, 0);
     keybd_event(VK_MEDIA_PLAY_PAUSE, 0, KEYEVENTF_KEYUP, 0);
     return Results.Ok();

@@ -5,8 +5,9 @@ O Ezio é um assistente pessoal inteligente que integra software desktop e hardw
 ## 🚀 Funcionalidades
 
 ### 🖥️ Desktop (C#)
-- **IA Generativa:** Usa o Google Gemini 2.5 Flash para respostas inteligentes e sarcásticas.
-- **Comandos de Voz:** Controle total de mídia, abertura de apps e automação do Windows.
+- **IA Generativa:** Usa o Google Gemini para respostas inteligentes e sarcásticas.
+- **Comandos de Voz:** Reconhecimento de fala do Windows (offline, pt-BR) para mídia, abertura de apps e automação.
+- **Anotações por voz:** Ditado salvo em `ezio_memoria.txt` na Área de Trabalho.
 - **Leitura Inteligente:** Lê e resume textos copiados para a área de transferência.
 - **Host Local:** Serve uma API HTTP para comunicar com o hardware externo.
 
@@ -16,10 +17,42 @@ O Ezio é um assistente pessoal inteligente que integra software desktop e hardw
 - **Feedback Visual:** LED RGB que reage ao status do sistema e à voz.
 - **Autonomia:** Sincronização de hora via Internet (NTP) e atualizações de código via Wi-Fi (OTA).
 
+> O código do firmware do ESP8266 não está neste repositório.
+
+## ⚙️ Configuração
+
+Requisitos: Windows 10/11 e .NET 8 SDK.
+
+```powershell
+# Chave do Gemini (obrigatória para as respostas da IA)
+dotnet user-secrets set "Gemini:ApiKey" "<sua-chave>"
+
+# Opcional: outro modelo (padrão: gemini-3.5-flash-lite)
+dotnet user-secrets set "Gemini:Model" "<modelo>"
+
+# Recomendado: token da API do relógio
+dotnet user-secrets set "Ezio:ApiToken" "<um-segredo>"
+
+dotnet run
+```
+
+Também valem as variáveis de ambiente `GEMINI_API_KEY` e `EZIO_API_TOKEN`.
+Para o ditado das anotações, ligue **Reconhecimento de fala online** em Configurações > Privacidade e segurança > Fala.
+Para ver o que o reconhecedor capta, rode com `EZIO_DEBUG_VOZ=1`.
+
+## 🔌 API (porta 5000)
+
+| Método | Rota             | Descrição                                   |
+|--------|------------------|---------------------------------------------|
+| GET    | `/api/status`    | CPU, RAM livre, hora, interação e música    |
+| POST   | `/api/next`      | Próxima música                              |
+| POST   | `/api/playpause` | Tocar / pausar                              |
+
+Com `Ezio:ApiToken` configurado, toda chamada precisa do header `X-Ezio-Token: <segredo>`; sem ele, a resposta é `401`.
+Sem token configurado a API fica aberta para a rede local (um aviso aparece no console).
+
 ## 🛠️ Tecnologias Utilizadas
 
 - **Linguagens:** C#, C++ (Arduino)
 - **Hardware:** ESP8266, SH1106 OLED, NeoPixel
-- **APIs:** Google Gemini AI, Open-Meteo, Windows Native APIs
-
-## 📸 Screenshots
+- **APIs:** Google Gemini AI, Open-Meteo, Windows Speech (WinRT), Windows Native APIs

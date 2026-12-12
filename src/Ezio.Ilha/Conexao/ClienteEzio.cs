@@ -1,4 +1,3 @@
-using System.Net.Http;
 using System.Net.WebSockets;
 using System.IO;
 using System.Text;
@@ -10,15 +9,18 @@ namespace Ezio.Ilha.Conexao;
 // levar para a thread da UI é responsabilidade de quem assina.
 public sealed class ClienteEzio
 {
-    private static readonly TimeSpan EsperaParaReconectar = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan EsperaPadrao = TimeSpan.FromSeconds(3);
 
     private readonly Uri _endereco;
     private readonly string? _token;
+    private readonly TimeSpan _esperaParaReconectar;
 
-    public ClienteEzio(Uri endereco, string? token)
+    // A espera é parâmetro só para os testes não precisarem aguardar 3 s reais.
+    public ClienteEzio(Uri endereco, string? token, TimeSpan? esperaParaReconectar = null)
     {
         _endereco = endereco;
         _token = token;
+        _esperaParaReconectar = esperaParaReconectar ?? EsperaPadrao;
     }
 
     public event Action<Evento>? EventoRecebido;
@@ -32,26 +34,57 @@ public sealed class ClienteEzio
             {
                 await ConectarELerAsync(ct);
             }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            catch (Exception e) when (!ct.IsCancellationRequested)
             {
-                return;
+                // Qualquer falha fora do cancelamento pedido (conexão recusada, queda, timeout) é conexão perdida;
+                // se o loop morresse aqui, ninguém reconectaria (a chamada é fire-and-forget).
+                System.Diagnostics.Debug.WriteLine($"[ilha] conexão perdida: {e.Message}");
             }
-            catch (Exception e) when (e is WebSocketException or IOException or HttpRequestException or ObjectDisposedException)
+            catch (Exception)
             {
-                // Falha de conexão ou queda no meio da leitura: cai para o aviso e a espera abaixo.
+                return; // ct cancelado: desligamento, não é conexão perdida.
             }
 
+            // Fim normal da leitura (servidor fechou) durante o desligamento também não conta como queda.
+            if (ct.IsCancellationRequested)
+                return;
+
             // Uma vez por conexão perdida, inclusive quando a própria tentativa de conectar falhou.
-            Desconectado?.Invoke();
+            AvisarDesconectado();
 
             try
             {
-                await Task.Delay(EsperaParaReconectar, ct);
+                await Task.Delay(_esperaParaReconectar, ct);
             }
             catch (OperationCanceledException)
             {
                 return;
             }
+        }
+    }
+
+    // Um assinante que lança não pode derrubar a leitura nem o loop de reconexão.
+    private void AvisarDesconectado()
+    {
+        try
+        {
+            Desconectado?.Invoke();
+        }
+        catch (Exception e)
+        {
+            System.Diagnostics.Debug.WriteLine($"[ilha] assinante de Desconectado falhou: {e.Message}");
+        }
+    }
+
+    private void AvisarEvento(Evento evento)
+    {
+        try
+        {
+            EventoRecebido?.Invoke(evento);
+        }
+        catch (Exception e)
+        {
+            System.Diagnostics.Debug.WriteLine($"[ilha] assinante de EventoRecebido falhou: {e.Message}");
         }
     }
 
@@ -84,7 +117,7 @@ public sealed class ClienteEzio
 
             var evento = SerializadorEventos.Desserializar(Encoding.UTF8.GetString(mensagem.GetBuffer(), 0, (int)mensagem.Length));
             if (evento is not null)
-                EventoRecebido?.Invoke(evento);
+                AvisarEvento(evento);
         }
     }
 }

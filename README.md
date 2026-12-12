@@ -51,6 +51,32 @@ Para ver o que o reconhecedor capta, rode com `EZIO_DEBUG_VOZ=1`.
 Com `Ezio:ApiToken` configurado, toda chamada precisa do header `X-Ezio-Token: <segredo>`; sem ele, a resposta é `401`.
 Sem token configurado a API fica aberta para a rede local (um aviso aparece no console).
 
+## 🗂️ Estrutura do projeto
+
+```
+Ezio-Brain/
+├── Program.cs                  # Lê a configuração e monta as peças
+├── EstadoEzio.cs               # Última interação por voz (lida pelo /api/status)
+├── Api/
+│   └── RelogioApi.cs           # Endpoints do relógio e filtro do token
+├── Servicos/
+│   ├── Gemini.cs               # Chamadas ao Gemini
+│   ├── Clima.cs                # Temperatura de Goiânia (Open-Meteo)
+│   └── Anotacoes.cs            # Arquivo de anotações (ezio_memoria.txt)
+├── Sistema/
+│   ├── WindowsNativo.cs        # Bloqueio de tela e teclas de mídia/volume
+│   ├── MonitorSistema.cs       # CPU e RAM
+│   ├── Spotify.cs              # Música atual pelo título da janela
+│   └── AreaTransferencia.cs    # Texto copiado
+└── Voz/
+    ├── FrasesVoz.cs            # Frases aceitas → comando interno
+    ├── Ouvido.cs               # Escuta contínua, vigia de travamento e ditado
+    ├── ExecutorComandos.cs     # O que cada comando faz
+    └── Fala.cs                 # Síntese de voz
+```
+
+**Para adicionar um comando de voz:** inclua a frase em `Voz/FrasesVoz.cs` e trate o comando interno no `switch` de `Voz/ExecutorComandos.cs`.
+
 ## 🛠️ Tecnologias Utilizadas
 
 - **Linguagens:** C#, C++ (Arduino)

@@ -4,7 +4,13 @@ using EzioHost.Servicos;
 using EzioHost.Sistema;
 using EzioHost.Voz;
 
-var builder = WebApplication.CreateBuilder(args);
+// A ilha inicia o núcleo a partir de outra pasta; a raiz de conteúdo fixa na do executável
+// mantém os appsettings*.json sendo encontrados independente do diretório de trabalho.
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    ContentRootPath = AppContext.BaseDirectory
+});
 // User-secrets em qualquer ambiente: é um app pessoal que roda local (inclusive com --no-launch-profile).
 builder.Configuration.AddUserSecrets(typeof(Program).Assembly, optional: true);
 var app = builder.Build();

@@ -33,7 +33,7 @@ dotnet user-secrets set "Gemini:Model" "<modelo>"
 # Recomendado: token da API do relógio
 dotnet user-secrets set "Ezio:ApiToken" "<um-segredo>"
 
-dotnet run
+dotnet run --project src/EzioHost
 ```
 
 Também valem as variáveis de ambiente `GEMINI_API_KEY` e `EZIO_API_TOKEN`.
@@ -55,27 +55,32 @@ Sem token configurado a API fica aberta para a rede local (um aviso aparece no c
 
 ```
 Ezio-Brain/
-├── Program.cs                  # Lê a configuração e monta as peças
-├── EstadoEzio.cs               # Última interação por voz (lida pelo /api/status)
-├── Api/
-│   └── RelogioApi.cs           # Endpoints do relógio e filtro do token
-├── Servicos/
-│   ├── Gemini.cs               # Chamadas ao Gemini
-│   ├── Clima.cs                # Temperatura de Goiânia (Open-Meteo)
-│   └── Anotacoes.cs            # Arquivo de anotações (ezio_memoria.txt)
-├── Sistema/
-│   ├── WindowsNativo.cs        # Bloqueio de tela e teclas de mídia/volume
-│   ├── MonitorSistema.cs       # CPU e RAM
-│   ├── Spotify.cs              # Música atual pelo título da janela
-│   └── AreaTransferencia.cs    # Texto copiado
-└── Voz/
-    ├── FrasesVoz.cs            # Frases aceitas → comando interno
-    ├── Ouvido.cs               # Escuta contínua, vigia de travamento e ditado
-    ├── ExecutorComandos.cs     # O que cada comando faz
-    └── Fala.cs                 # Síntese de voz
+├── EzioHost.sln
+├── src/
+│   └── EzioHost/
+│       ├── Program.cs              # Lê a configuração e monta as peças
+│       ├── EstadoEzio.cs           # Última interação por voz (lida pelo /api/status)
+│       ├── Api/
+│       │   └── RelogioApi.cs       # Endpoints do relógio e filtro do token
+│       ├── Servicos/
+│       │   ├── Gemini.cs           # Chamadas ao Gemini
+│       │   ├── Clima.cs            # Temperatura de Goiânia (Open-Meteo)
+│       │   └── Anotacoes.cs        # Arquivo de anotações (ezio_memoria.txt)
+│       ├── Sistema/
+│       │   ├── WindowsNativo.cs    # Bloqueio de tela e teclas de mídia/volume
+│       │   ├── MonitorSistema.cs   # CPU e RAM
+│       │   ├── Spotify.cs          # Música atual pelo título da janela
+│       │   └── AreaTransferencia.cs # Texto copiado
+│       └── Voz/
+│           ├── FrasesVoz.cs        # Frases aceitas → comando interno
+│           ├── Ouvido.cs           # Escuta contínua, vigia de travamento e ditado
+│           ├── ExecutorComandos.cs # O que cada comando faz
+│           └── Fala.cs             # Síntese de voz
+└── tests/
+    └── EzioHost.Testes/            # Testes xUnit (dotnet test)
 ```
 
-**Para adicionar um comando de voz:** inclua a frase em `Voz/FrasesVoz.cs` e trate o comando interno no `switch` de `Voz/ExecutorComandos.cs`.
+**Para adicionar um comando de voz:** inclua a frase em `src/EzioHost/Voz/FrasesVoz.cs` e trate o comando interno no `switch` de `src/EzioHost/Voz/ExecutorComandos.cs`.
 
 ## 🛠️ Tecnologias Utilizadas
 

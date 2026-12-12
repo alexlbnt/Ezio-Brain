@@ -18,6 +18,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\EzioHost\EzioHost.csproj" />
     <ProjectReference Include="..\..\src\Ezio.Contratos\Ezio.Contratos.csproj" />
+    <ProjectReference Include="..\..\src\Ezio.Ilha\Ezio.Ilha.csproj" />
   </ItemGroup>
 
 </Project>

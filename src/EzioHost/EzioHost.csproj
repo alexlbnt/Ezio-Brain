@@ -13,4 +13,8 @@
     <PackageReference Include="System.Speech" Version="11.0.1" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\Ezio.Contratos\Ezio.Contratos.csproj" />
+  </ItemGroup>
+
 </Project>

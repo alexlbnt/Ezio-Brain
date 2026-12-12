@@ -23,13 +23,17 @@ public interface IFerramentas
 public interface IAcoesPc
 {
     void TocarPausar();
+    /// <summary>Garante que a música está tocando (não pausa se já toca). Devolve o que aconteceu.</summary>
+    Task<string> TocarAsync();
+    /// <summary>Garante que a música está pausada. Devolve o que aconteceu.</summary>
+    Task<string> PausarAsync();
     void ProximaMusica();
     void MusicaAnterior();
     void AumentarVolume(int degraus);
     void DiminuirVolume(int degraus);
     void Mudo();
-    /// <summary>Um dos <see cref="FerramentasEzio.Programas"/>.</summary>
-    void AbrirPrograma(string programa);
+    /// <summary>Abre um aplicativo do menu Iniciar pelo nome falado. Devolve se abriu e o que dizer.</summary>
+    (bool Ok, string Texto) AbrirPrograma(string nome);
     void BloquearTela();
     string MusicaAtual();
     string TextoCopiado();
@@ -45,25 +49,46 @@ public interface IAcoesPc
 /// </summary>
 public sealed class FerramentasEzio : IFerramentas
 {
-    public static readonly IReadOnlyList<string> Programas = ["chrome", "spotify", "vscode", "calculadora"];
     private const int MaxTextoCopiado = 4000;
 
     private readonly IAcoesPc _pc;
+    private readonly Memoria? _memoria;
 
-    public FerramentasEzio(IAcoesPc pc) => _pc = pc;
+    /// <param name="memoria">Com ela, o cérebro também ganha "lembrar" e "esquecer".</param>
+    public FerramentasEzio(IAcoesPc pc, Memoria? memoria = null)
+    {
+        _pc = pc;
+        _memoria = memoria;
+        Definicoes = memoria == null ? DoPc : [.. DoPc, .. DaMemoria];
+    }
 
-    public IReadOnlyList<DefinicaoFerramenta> Definicoes { get; } =
+    public IReadOnlyList<DefinicaoFerramenta> Definicoes { get; }
+
+    private static readonly IReadOnlyList<DefinicaoFerramenta> DaMemoria =
     [
-        Definir("controlar_musica", "Controla a música que está tocando no PC (Spotify ou outro player).",
-            new { acao = Enum("O que fazer.", "tocar_pausar", "proxima", "anterior") }, "acao"),
+        Definir("lembrar", "Guarda um fato duradouro sobre o Alex na sua memória permanente, para saber nas próximas conversas "
+            + "(preferências, rotina, projetos, pessoas, datas). Use quando ele pedir para você lembrar de algo, ou quando contar algo "
+            + "importante sobre si que valha além desta conversa. Não é para tarefas a ler depois: isso é 'anotar'.",
+            new { fato = new { type = "string", description = "O fato, curto e em terceira pessoa. Ex.: 'A reunião de segunda do Alex é às 9h.'" } }, "fato"),
+        Definir("esquecer", "Apaga da memória os fatos que contêm o trecho. Use quando ele pedir para esquecer algo, ou para corrigir "
+            + "um fato (apague o errado e guarde o certo com 'lembrar').",
+            new { trecho = new { type = "string", description = "Parte do texto do fato a apagar, como está na memória." } }, "trecho"),
+    ];
+
+    private static readonly IReadOnlyList<DefinicaoFerramenta> DoPc =
+    [
+        Definir("controlar_musica", "Controla a música do PC (Spotify ou outro player). Use 'tocar' para dar play e 'pausar' para pausar: "
+            + "eles conferem o estado antes e não invertem o que já está certo. Logo depois de abrir o Spotify, 'tocar' espera ele carregar.",
+            new { acao = Enum("O que fazer.", "tocar", "pausar", "proxima", "anterior") }, "acao"),
         Definir("ajustar_volume", "Muda o volume do PC.",
             new
             {
                 acao = Enum("Aumentar, diminuir, ou silenciar/voltar o som.", "aumentar", "diminuir", "mudo"),
                 intensidade = Enum("Quanto mudar (ignorado em mudo). Use 'pouco' se ele não disser.", "pouco", "medio", "muito"),
             }, "acao"),
-        Definir("abrir_programa", "Abre um programa no PC.",
-            new { programa = Enum("Qual programa.", [.. Programas]) }, "programa"),
+        Definir("abrir_programa", "Abre um aplicativo instalado no PC (os do menu Iniciar: Spotify, Chrome, Discord, VS Code, WhatsApp, Calculadora...). "
+            + "Se vier uma lista de parecidos, pergunte ao Alex qual deles.",
+            new { nome = new { type = "string", description = "O nome do aplicativo, como o Alex falou. Ex.: 'Spotify', 'Google Chrome'." } }, "nome"),
         Definir("musica_atual", "Diz qual música está tocando agora no Spotify.", new { }),
         Definir("ver_clima", "Temperatura atual em Goiânia.", new { }),
         Definir("status_pc", "Uso de CPU e memória RAM livre do PC.", new { }),
@@ -84,6 +109,8 @@ public sealed class FerramentasEzio : IFerramentas
                 case "controlar_musica":
                     switch (Texto(entrada, "acao"))
                     {
+                        case "tocar": return Ok(await _pc.TocarAsync());
+                        case "pausar": return Ok(await _pc.PausarAsync());
                         case "tocar_pausar": _pc.TocarPausar(); return Ok("Tocar/pausar acionado.");
                         case "proxima": _pc.ProximaMusica(); return Ok("Passou para a próxima música.");
                         case "anterior": _pc.MusicaAnterior(); return Ok("Voltou para a música anterior.");
@@ -102,10 +129,10 @@ public sealed class FerramentasEzio : IFerramentas
                 }
                 case "abrir_programa":
                 {
-                    string? programa = Texto(entrada, "programa");
-                    if (programa == null || !Programas.Contains(programa)) break;
-                    _pc.AbrirPrograma(programa);
-                    return Ok($"Abrindo {programa}.");
+                    string? app = Texto(entrada, "nome")?.Trim();
+                    if (string.IsNullOrEmpty(app)) break;
+                    var (abriu, texto) = _pc.AbrirPrograma(app);
+                    return new ResultadoFerramenta(texto, !abriu);
                 }
                 case "musica_atual": return Ok(_pc.MusicaAtual());
                 case "ver_clima": return Ok($"Goiânia agora: {await _pc.ClimaAsync()}.");
@@ -131,6 +158,20 @@ public sealed class FerramentasEzio : IFerramentas
                     string copiado = _pc.TextoCopiado();
                     if (string.IsNullOrWhiteSpace(copiado)) return Ok("A área de transferência está vazia.");
                     return Ok(copiado.Length > MaxTextoCopiado ? copiado[..MaxTextoCopiado] + " [cortado]" : copiado);
+                }
+                case "lembrar" when _memoria != null:
+                {
+                    string? fato = Texto(entrada, "fato");
+                    if (fato == null) break;
+                    var r = _memoria.Lembrar(fato);
+                    return new ResultadoFerramenta(r.Texto, !r.Ok);
+                }
+                case "esquecer" when _memoria != null:
+                {
+                    string? trecho = Texto(entrada, "trecho");
+                    if (trecho == null) break;
+                    var r = _memoria.Esquecer(trecho);
+                    return new ResultadoFerramenta(r.Texto, !r.Ok);
                 }
                 case "bloquear_tela":
                     if (!entrada.TryGetValue("confirmado", out var c) || c.ValueKind != JsonValueKind.True)

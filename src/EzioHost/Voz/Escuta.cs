@@ -27,12 +27,14 @@ public sealed class FalaDoEzio : IFalante
     public void Preparar(string texto) => Fala.Preparar(texto);
 }
 
-public enum DesfechoEscuta { Frase, Silencio, Erro }
+/// <summary>Silencio: ninguém falou. NaoEntendido: houve som, mas o reconhecimento não tirou uma frase dele.</summary>
+public enum DesfechoEscuta { Frase, Silencio, NaoEntendido, Erro }
 
 /// <summary>O que a escuta livre captou. <c>Erro</c> traz uma mensagem pronta para ser falada.</summary>
 public sealed record ResultadoEscuta(DesfechoEscuta Desfecho, string? Texto = null, string? Erro = null)
 {
     public static readonly ResultadoEscuta Silencio = new(DesfechoEscuta.Silencio);
+    public static readonly ResultadoEscuta NaoEntendido = new(DesfechoEscuta.NaoEntendido);
     public static ResultadoEscuta DeFrase(string texto) => new(DesfechoEscuta.Frase, Texto: texto);
     public static ResultadoEscuta Falha(string mensagem) => new(DesfechoEscuta.Erro, Erro: mensagem);
 }

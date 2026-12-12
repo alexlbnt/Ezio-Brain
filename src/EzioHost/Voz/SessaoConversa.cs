@@ -19,6 +19,8 @@ public sealed class SessaoConversa
     public const int MaxTurnos = 40;
 
     private const int MaxFalhasSeguidas = 2;
+    /// <summary>Quantas vezes seguidas pedir para repetir antes de desistir.</summary>
+    public const int MaxNaoEntendidos = 3;
     private static readonly CultureInfo PtBr = new("pt-BR");
 
     private readonly ICerebro _cerebro;
@@ -26,12 +28,16 @@ public sealed class SessaoConversa
     private readonly IFalante _falante;
     private readonly TimeProvider _relogio;
     private readonly IFerramentas? _ferramentas;
+    private readonly Memoria? _memoria;
     private int _ativa;
 
     /// <param name="ferramentas">Ações que o cérebro pode executar no PC durante a conversa (null: só conversa).</param>
-    public SessaoConversa(ICerebro cerebro, IEscuta escuta, IFalante falante, TimeProvider relogio, IFerramentas? ferramentas = null)
+    /// <param name="memoria">Fatos e resumo da conversa anterior que entram no contexto; no fim, guarda o resumo desta.</param>
+    public SessaoConversa(ICerebro cerebro, IEscuta escuta, IFalante falante, TimeProvider relogio,
+        IFerramentas? ferramentas = null, Memoria? memoria = null)
     {
         _ferramentas = ferramentas;
+        _memoria = memoria;
         _cerebro = cerebro;
         _escuta = escuta;
         _falante = falante;
@@ -52,35 +58,49 @@ public sealed class SessaoConversa
         if (Interlocked.Exchange(ref _ativa, 1) == 1) return;
         Console.WriteLine("[CONVERSA] Início.");
         await _escuta.PausarAsync();
-        try { await CicloAsync(); }
+        var historico = new List<TurnoConversa>();
+        try { await CicloAsync(historico); }
         catch (Exception ex) { Console.WriteLine($"[CONVERSA] Erro inesperado: {ex.Message}"); }
         finally
         {
             await _escuta.RetomarAsync();
+            await ResumirAsync(historico);
             Volatile.Write(ref _ativa, 0);
             Console.WriteLine("[CONVERSA] Fim.");
         }
     }
 
-    private async Task CicloAsync()
+    private async Task CicloAsync(List<TurnoConversa> historico)
     {
-        var agora = _relogio.GetLocalNow();
-        string contexto = $"Hoje é {agora.ToString("dddd, d 'de' MMMM 'de' yyyy", PtBr)}, {agora:HH:mm}.";
-        var historico = new List<TurnoConversa>();
-        int falhasSeguidas = 0;
+        string contexto = MontarContexto();
+        int falhasSeguidas = 0, naoEntendidos = 0;
 
         await _falante.FalarAsync("Pode falar.", TipoFala.Confirmacao);
 
         while (true)
         {
             var ouvido = await _escuta.OuvirLivreAsync(EsperaPorFala);
+            if (ouvido.Desfecho == DesfechoEscuta.NaoEntendido)
+            {
+                Console.WriteLine("[CONVERSA] Não entendi o que o Alex disse.");
+                if (++naoEntendidos >= MaxNaoEntendidos)
+                {
+                    await _falante.FalarAsync("Não estou conseguindo te entender. Tente de novo daqui a pouco.", TipoFala.Confirmacao);
+                    return;
+                }
+                await _falante.FalarAsync("Não entendi. Pode repetir?", TipoFala.Confirmacao);
+                continue;
+            }
+            naoEntendidos = 0;
             if (ouvido.Desfecho == DesfechoEscuta.Silencio)
             {
+                Console.WriteLine("[CONVERSA] Silêncio; encerrando.");
                 await _falante.FalarAsync("Vou ficar quieto. Se precisar, é só chamar.", TipoFala.Confirmacao);
                 return;
             }
             if (ouvido.Desfecho == DesfechoEscuta.Erro)
             {
+                Console.WriteLine($"[CONVERSA] Erro ao ouvir: {ouvido.Erro}");
                 Avisar(AoErro);
                 await _falante.FalarAsync(ouvido.Erro!, TipoFala.Resposta);
                 return;
@@ -158,6 +178,41 @@ public sealed class SessaoConversa
 
         historico.Add(new TurnoConversa(false, resposta.Texto));
         return true;
+    }
+
+    /// <summary>Data e hora, mais o que a memória guarda: fatos sobre o Alex e o resumo da conversa anterior.</summary>
+    public string MontarContexto()
+    {
+        var agora = _relogio.GetLocalNow();
+        var sb = new System.Text.StringBuilder($"Hoje é {agora.ToString("dddd, d 'de' MMMM 'de' yyyy", PtBr)}, {agora:HH:mm}.");
+        if (_memoria == null) return sb.ToString();
+
+        var fatos = _memoria.Fatos();
+        if (fatos.Count > 0)
+        {
+            sb.Append("\n\nO que você sabe sobre o Alex (da sua memória; use com naturalidade, sem recitar):");
+            foreach (var f in fatos) sb.Append($"\n- {f}");
+        }
+        if (_memoria.UltimaConversa() is var (resumo, quando))
+            sb.Append($"\n\nResumo da conversa anterior ({quando.ToLocalTime().ToString("dddd, d/MM 'às' HH:mm", PtBr)}): {resumo}");
+        return sb.ToString();
+    }
+
+    // Um resumo curto da conversa, para a próxima começar sabendo do que se falou.
+    private async Task ResumirAsync(List<TurnoConversa> historico)
+    {
+        if (_memoria == null || !historico.Any(t => !t.DoUsuario)) return;
+        try
+        {
+            var transcricao = string.Join("\n", historico.Select(t => (t.DoUsuario ? "Alex: " : "Ezio: ") + t.Texto));
+            var r = await _cerebro.PerguntarAsync(
+                "Resuma a conversa abaixo, entre o Alex e você, em no máximo três frases, para você se lembrar dela na próxima conversa. "
+                + "Guarde os assuntos, pedidos e pendências; não invente nada. Responda só com o resumo.\n\n" + transcricao);
+            if (r.Falhou) return;
+            _memoria.GuardarResumo(r.Texto, _relogio.GetLocalNow());
+            Console.WriteLine($"[CONVERSA] Resumo guardado: {r.Texto}");
+        }
+        catch (Exception ex) { Console.WriteLine($"[CONVERSA] Falha ao resumir: {ex.Message}"); }
     }
 
     // Remove o par (Alex, Ezio) mais antigo: o histórico continua começando por uma fala do Alex.

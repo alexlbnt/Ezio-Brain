@@ -81,8 +81,11 @@ var anotacoes = new Anotacoes(caminhoAnotacoes);
 var cerebro = new CerebroComReserva(
     new CerebroClaude(http, anthropicApiKey, anthropicModelo),
     new Gemini(http, geminiApiKey, geminiModelo));
+var acoesPc = new AcoesWindows(monitor, clima, anotacoes, new Aplicativos());
+var memoria = new Memoria(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Ezio"));
 var conversa = new SessaoConversa(cerebro, ouvido, new FalaDoEzio(), TimeProvider.System,
-    new FerramentasEzio(new AcoesWindows(monitor, clima, anotacoes)));
+    new FerramentasEzio(acoesPc, memoria), memoria);
+Console.WriteLine($"[EZIO] Memória: {memoria.Fatos().Count} fato(s) em {memoria.CaminhoFatos}");
 var executor = new ExecutorComandos(
     cerebro,
     clima,
@@ -98,6 +101,11 @@ ISintetizador? vozAzure = string.IsNullOrWhiteSpace(azureChave) || string.IsNull
     : new SintetizadorAzure(http, azureChave, azureRegiao, builder.Configuration["Azure:Voz"], builder.Configuration["Azure:Velocidade"]);
 Fala.ConfigurarVoz(new VozEzio(vozAzure, new SintetizadorWindows(), TimeProvider.System));
 if (vozAzure != null) Console.WriteLine($"[EZIO] Voz: {vozAzure.Nome}.");
+if (vozAzure != null)
+{
+    ouvido.ReconhecedorLivre = new ReconhecedorAzure(azureChave!, azureRegiao!);
+    Console.WriteLine("[EZIO] Fala livre: Azure (ditado do Windows de reserva).");
+}
 
 // O microfone capta a voz do próprio Ezio: enquanto ele fala, a escuta de comandos fica pausada.
 Fala.ConfigurarPausaDaEscuta(ouvido.PausarAsync, ouvido.RetomarAsync);
@@ -140,6 +148,7 @@ _ = Task.Run(async () =>
     catch (OperationCanceledException) { }
 });
 _ = Task.Run(() => new ColetorPeriodico(barramento, monitor, clima, anotacoes, TimeProvider.System).RodarAsync(parada));
+executor.Acoes = acoesPc;
 _ = ouvido.IniciarAsync(executor.ExecutarAsync);
 
 app.UseWebSockets();

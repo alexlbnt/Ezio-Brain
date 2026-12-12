@@ -99,10 +99,10 @@ public sealed class ExecutorComandos
             case "proxima": WindowsNativo.ProximaMusica(); break;
             case "play_pause": WindowsNativo.TocarPausar(); break;
             case "mudo": WindowsNativo.Mudo(); break;
-            case "abrir_chrome": Responder("Chrome."); Process.Start("explorer", "chrome.exe"); break;
-            case "abrir_spotify": Responder("Spotify."); Process.Start("explorer", "spotify.exe"); break;
-            case "abrir_code": Responder("VS Code."); try { Process.Start("explorer", "code"); } catch { } break;
-            case "abrir_calculadora": Process.Start("calc.exe"); break;
+            case "abrir_chrome": AbrirApp("Google Chrome"); break;
+            case "abrir_spotify": AbrirApp("Spotify"); break;
+            case "abrir_code": AbrirApp("Visual Studio Code"); break;
+            case "abrir_calculadora": AbrirApp("Calculadora"); break;
         }
     }
 
@@ -123,5 +123,19 @@ public sealed class ExecutorComandos
         _anotacoes.Adicionar(texto);
         Console.WriteLine($"[EZIO] Anotado: '{texto}'");
         Responder("Anotado.");
+    }
+
+    /// <summary>Quem abre os aplicativos (no Windows, <see cref="AcoesWindows"/>).</summary>
+    public IAcoesPc? Acoes { get; set; }
+
+    private void AbrirApp(string nome)
+    {
+        if (Acoes == null) return;
+        try
+        {
+            var (abriu, texto) = Acoes.AbrirPrograma(nome);
+            Responder(abriu ? $"{nome}." : texto);
+        }
+        catch (Exception ex) { Console.WriteLine($"[APPS] Falha ao abrir {nome}: {ex.Message}"); }
     }
 }

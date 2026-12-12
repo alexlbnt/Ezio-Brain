@@ -86,6 +86,30 @@ public class SessaoConversaTestes
     }
 
     [Fact]
+    public async Task Pede_para_repetir_quando_nao_entende_e_segue_a_conversa()
+    {
+        var cerebro = new CerebroRoteirizado((["Oi, Alex."], false));
+        var (sessao, falante) = Montar(cerebro, new EscutaFalsa(
+            ResultadoEscuta.NaoEntendido, ResultadoEscuta.DeFrase("oi Ezio"), ResultadoEscuta.DeFrase("tchau")));
+
+        await sessao.ConversarAsync();
+
+        Assert.Equal(["Pode falar.", "Não entendi. Pode repetir?", "Oi, Alex.", "Até mais, Alex."], falante.Falas.Select(f => f.Texto));
+    }
+
+    [Fact]
+    public async Task Desiste_depois_de_nao_entender_varias_vezes_seguidas()
+    {
+        var roteiro = Enumerable.Repeat(ResultadoEscuta.NaoEntendido, SessaoConversa.MaxNaoEntendidos).ToArray();
+        var (sessao, falante) = Montar(new CerebroRoteirizado(), new EscutaFalsa(roteiro));
+
+        await sessao.ConversarAsync();
+
+        Assert.Equal(SessaoConversa.MaxNaoEntendidos - 1, falante.Falas.Count(f => f.Texto == "Não entendi. Pode repetir?"));
+        Assert.StartsWith("Não estou conseguindo", falante.Falas[^1].Texto);
+    }
+
+    [Fact]
     public async Task Repassa_as_ferramentas_ao_cerebro()
     {
         var cerebro = new CerebroRoteirizado((["Feito."], false));

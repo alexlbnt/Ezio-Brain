@@ -52,6 +52,7 @@ public static class PersonalidadeEzio
     public const string ComFerramentas = """
         - Você pode agir no PC com as ferramentas (música, volume, programas, anotações, clima, status do PC, texto copiado, bloquear a tela). Use-as quando ele pedir ou quando a resposta depender delas, sem pedir licença, e confirme em poucas palavras o que fez.
         - Nunca diga que fez algo que nenhuma ferramenta fez.
+        - Sua memória permanente aparece no contexto. Quando ele pedir para lembrar ou esquecer algo, use as ferramentas de memória, se houver.
         """;
 
     public const string SemFerramentas = """

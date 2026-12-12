@@ -14,12 +14,19 @@ public sealed class AcoesFalsas : IAcoesPc
     public string Notas = "";
 
     public void TocarPausar() => Feitas.Add("tocar_pausar");
+    public Task<string> TocarAsync() { Feitas.Add("tocar"); return Task.FromResult("Tocando: Tempo Perdido."); }
+    public Task<string> PausarAsync() { Feitas.Add("pausar"); return Task.FromResult("Música pausada."); }
     public void ProximaMusica() => Feitas.Add("proxima");
     public void MusicaAnterior() => Feitas.Add("anterior");
     public void AumentarVolume(int degraus) => Feitas.Add($"volume+{degraus}");
     public void DiminuirVolume(int degraus) => Feitas.Add($"volume-{degraus}");
     public void Mudo() => Feitas.Add("mudo");
-    public void AbrirPrograma(string programa) => Feitas.Add($"abrir:{programa}");
+    public (bool Ok, string Texto) AbrirPrograma(string nome)
+    {
+        if (nome != "Spotify") return (false, $"Não achei nenhum aplicativo chamado '{nome}'.");
+        Feitas.Add($"abrir:{nome}");
+        return (true, "Abrindo Spotify.");
+    }
     public void BloquearTela() => Feitas.Add("bloquear");
     public string MusicaAtual() => "Tocando: Tempo Perdido, de Legião Urbana.";
     public string TextoCopiado() => Copiado;
@@ -40,7 +47,8 @@ public class FerramentasTestes
         _ferramentas.ExecutarAsync(nome, JsonSerializer.SerializeToElement(entrada).EnumerateObject().ToDictionary(p => p.Name, p => p.Value.Clone()));
 
     [Theory]
-    [InlineData("tocar_pausar", "tocar_pausar")]
+    [InlineData("tocar", "tocar")]
+    [InlineData("pausar", "pausar")]
     [InlineData("proxima", "proxima")]
     [InlineData("anterior", "anterior")]
     public async Task Controla_a_musica(string acao, string esperado)
@@ -64,12 +72,15 @@ public class FerramentasTestes
     }
 
     [Fact]
-    public async Task Abre_so_programas_da_lista()
+    public async Task Abre_aplicativos_e_repassa_quando_nao_acha()
     {
-        Assert.False((await Executar("abrir_programa", new { programa = "spotify" })).Erro);
-        Assert.True((await Executar("abrir_programa", new { programa = "cmd" })).Erro);
+        Assert.False((await Executar("abrir_programa", new { nome = " Spotify " })).Erro);
+        var naoAchou = await Executar("abrir_programa", new { nome = "Photoshop" });
+        Assert.True(naoAchou.Erro);
+        Assert.Contains("Photoshop", naoAchou.Texto);
+        Assert.True((await Executar("abrir_programa", new { nome = "" })).Erro);
 
-        Assert.Equal(["abrir:spotify"], _pc.Feitas);
+        Assert.Equal(["abrir:Spotify"], _pc.Feitas);
     }
 
     [Fact]
@@ -137,8 +148,6 @@ public class FerramentasTestes
             Assert.All(d.Obrigatorias, o => Assert.True(d.Propriedades.ContainsKey(o), $"{d.Nome}: {o}"));
             Assert.All(d.Propriedades.Values, p => Assert.True(p.TryGetProperty("type", out _)));
         }
-        var programas = _ferramentas.Definicoes.Single(d => d.Nome == "abrir_programa").Propriedades["programa"];
-        Assert.Equal(FerramentasEzio.Programas, programas.GetProperty("enum").EnumerateArray().Select(e => e.GetString()));
     }
 
     // ---------- O ciclo de ferramentas do CerebroClaude contra uma API falsa ----------

@@ -8,7 +8,8 @@ O Ezio é um assistente pessoal inteligente que integra software desktop e hardw
 - **IA Generativa:** Usa o Claude (Anthropic, modelo Haiku) para respostas inteligentes e sarcásticas, com o Google Gemini de reserva.
 - **Comandos de Voz:** Reconhecimento de fala do Windows (offline, pt-BR) para mídia, abertura de apps e automação.
 - **Modo conversa:** diga "Ezio, vamos conversar" e fale livremente, como numa ligação. O Ezio lembra do que foi dito e responde frase a frase. Para sair, diga "tchau Ezio" (ou fique 20 s em silêncio). Usa o mesmo ditado das anotações, então exige o reconhecimento de fala online.
-  Durante a conversa ele também age no PC quando você pede: música (tocar/pausar, próxima, anterior), volume, abrir Chrome/Spotify/VS Code/calculadora, anotar e ler anotações, clima, status do PC, música atual, ler o texto copiado e bloquear a tela (só depois de confirmar). A lista de ações é fechada: ele nunca roda comandos livres no sistema. Com o Gemini de reserva, ele só conversa.
+  Durante a conversa ele também age no PC quando você pede: música (tocar, pausar, próxima, anterior; logo depois de abrir o Spotify, o "tocar" espera ele carregar), volume, abrir qualquer aplicativo do menu Iniciar pelo nome (Spotify, Chrome, Discord...; se o nome for ambíguo, ele pergunta qual), anotar e ler anotações, clima, status do PC, música atual, ler o texto copiado e bloquear a tela (só depois de confirmar). A lista de ações é fechada: ele nunca roda comandos livres no sistema. Com o Gemini de reserva, ele só conversa.
+  Ele também tem memória permanente: diga "lembra que..." ou "esquece que..." na conversa. Os fatos ficam em `%LOCALAPPDATA%\Ezio\memoria.md` (uma linha "- " por fato; pode editar à mão) e entram em toda conversa nova, junto com um resumo da conversa anterior (`ultima-conversa.txt`).
 - **Anotações por voz:** Ditado salvo em `ezio_memoria.txt` na Área de Trabalho.
 - **Leitura Inteligente:** Lê e resume textos copiados para a área de transferência.
 - **Host Local:** Serve uma API HTTP para comunicar com o hardware externo.
@@ -123,6 +124,7 @@ Ezio-Brain/
 │       │   ├── CerebroClaude.cs    # Claude (cérebro principal)
 │       │   ├── Gemini.cs           # Gemini (reserva)
 │       │   ├── Ferramentas.cs      # Ações que o Claude pode pedir na conversa (lista fechada, entrada validada)
+│       │   ├── Memoria.cs          # Memória permanente (memoria.md) e resumo da última conversa
 │       │   ├── Clima.cs            # Temperatura de Goiânia (Open-Meteo)
 │       │   └── Anotacoes.cs        # Arquivo de anotações (ezio_memoria.txt)
 │       ├── Sistema/
@@ -130,6 +132,7 @@ Ezio-Brain/
 │       │   ├── MonitorSistema.cs   # CPU e RAM
 │       │   ├── Spotify.cs          # Música atual pelo título da janela
 │       │   ├── AcoesWindows.cs     # Executa no Windows as ações pedidas na conversa
+│       │   ├── Aplicativos.cs      # Acha e abre os aplicativos do menu Iniciar pelo nome
 │       │   └── AreaTransferencia.cs # Texto copiado
 │       └── Voz/
 │           ├── FrasesVoz.cs        # Frases aceitas → comando interno

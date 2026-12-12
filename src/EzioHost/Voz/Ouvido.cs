@@ -23,6 +23,7 @@ public sealed class Ouvido : IEscuta
     private readonly SemaphoreSlim _trava = new(1, 1); // serializa parar/iniciar a sessão
     private SpeechRecognizerState _estado = SpeechRecognizerState.Idle;
     private DateTime _ultimaMudanca = DateTime.Now;
+    private bool _reconstruirAoRetomar;      // a escuta pediu para ser recriada durante uma pausa
 
     // Ganchos de publicação (rosto e canal de eventos). Rodam na thread do reconhecedor:
     // são baratos e nunca lançam (ver Avisar), para não atrapalhar a escuta.
@@ -32,6 +33,11 @@ public sealed class Ouvido : IEscuta
     public Action<bool>? AoOuvir { get; set; }
     /// <summary>Chamado antes de falar uma mensagem de erro do ditado.</summary>
     public Action? AoErro { get; set; }
+    /// <summary>Reconhecedor preferido para a fala livre (ex.: Azure); sem ele, ou quando falha, usa o ditado do Windows.</summary>
+    public IReconhecedorLivre? ReconhecedorLivre { get; set; }
+
+    /// <summary>Sem nenhum sinal do microfone por esse tempo, a escuta é recriada (pode ter ficado surda).</summary>
+    private static readonly TimeSpan RevisaoPreventiva = TimeSpan.FromSeconds(90);
 
     /// <summary>Começa a ouvir. <paramref name="aoComando"/> recebe o comando interno (ex.: "acordar").</summary>
     public async Task IniciarAsync(Func<string, Task> aoComando)
@@ -39,59 +45,17 @@ public sealed class Ouvido : IEscuta
         _aoComando = aoComando;
         try
         {
-            var rec = new SpeechRecognizer(new Language("pt-BR"));
-            rec.Constraints.Add(new SpeechRecognitionListConstraint(FrasesVoz.Comandos.Keys, "comandos"));
-
-            var compilacao = await rec.CompileConstraintsAsync();
-            if (compilacao.Status != SpeechRecognitionResultStatus.Success)
-            {
-                Console.WriteLine($"ERRO CRÍTICO: não consegui preparar os comandos de voz ({compilacao.Status}).");
-                return;
-            }
-
-            // Sem isso a sessão contínua encerra sozinha após um período de silêncio.
-            rec.ContinuousRecognitionSession.AutoStopSilenceTimeout = TimeSpan.FromDays(1);
-
-            // Com ruído ambiente o reconhecedor pode nunca detectar o fim da fala e ficar preso.
-            // Os tempos ficam no padrão (encurtá-los cortava as frases); o vigia resolve o travamento.
-            rec.StateChanged += (s, e) =>
-            {
-                _estado = e.State;
-                _ultimaMudanca = DateTime.Now;
-                Avisar(() => AoOuvir?.Invoke(e.State == SpeechRecognizerState.SpeechDetected));
-                if (_debug) Console.WriteLine($"[VOZ] Estado: {e.State}");
-            };
-
-            // Diagnóstico: defina EZIO_DEBUG_VOZ=1 para ver o que o reconhecedor está captando.
-            if (_debug)
-                rec.HypothesisGenerated += (s, e) => Console.WriteLine($"[VOZ] Ouvindo: '{e.Hypothesis.Text}'");
-
-            _ = Task.Run(() => VigiarTravamentoAsync(rec));
-
-            rec.ContinuousRecognitionSession.ResultGenerated += async (s, e) =>
-            {
-                _ultimaMudanca = DateTime.Now;
-                try { await TratarResultadoAsync(e.Result); }
-                catch (Exception ex) { Console.WriteLine($"[EZIO] Erro ao executar comando: {ex.Message}"); }
-            };
-
-            rec.ContinuousRecognitionSession.Completed += async (s, e) =>
-            {
-                if (_pausado) return; // parada intencional (fala ou ditado)
-                Console.WriteLine($"[EZIO] Escuta encerrada ({e.Status}). Reiniciando...");
-                await Task.Delay(1000);
-                await _trava.WaitAsync();
-                try
-                {
-                    if (_pausado) return; // pausou durante a espera; quem pausou retoma
-                    await rec.ContinuousRecognitionSession.StartAsync();
-                }
-                catch (Exception ex) { Console.WriteLine($"ERRO CRÍTICO: não consegui voltar a ouvir: {DescreverErro(ex)}"); }
-                finally { _trava.Release(); }
-            };
-
+            var rec = await CriarReconhecedorAsync();
+            if (rec == null) return;
             _reconhecedor = rec;
             await rec.ContinuousRecognitionSession.StartAsync();
+            _ultimaMudanca = DateTime.Now;
+
+            // Microfone padrão trocado (fone conectado, outro app assumiu o áudio): o reconhecedor
+            // continua preso ao antigo e fica surdo sem avisar.
+            Windows.Media.Devices.MediaDevice.DefaultAudioCaptureDeviceChanged += (_, _) =>
+                _ = ReconstruirAsync("o microfone padrão mudou");
+            _ = Task.Run(VigiarAsync);
 
             Console.WriteLine("===========================================");
             Console.WriteLine("                EZIO ONLINE                ");
@@ -99,6 +63,95 @@ public sealed class Ouvido : IEscuta
             Console.WriteLine("===========================================");
         }
         catch (Exception ex) { Console.WriteLine($"ERRO CRÍTICO: {DescreverErro(ex)}"); }
+    }
+
+    // Um reconhecedor novo, com os comandos e os eventos ligados. Eventos de um reconhecedor já
+    // substituído são ignorados (o "sender" deixa de ser o atual).
+    private async Task<SpeechRecognizer?> CriarReconhecedorAsync()
+    {
+        var rec = new SpeechRecognizer(new Language("pt-BR"));
+        rec.Constraints.Add(new SpeechRecognitionListConstraint(FrasesVoz.Comandos.Keys, "comandos"));
+
+        var compilacao = await rec.CompileConstraintsAsync();
+        if (compilacao.Status != SpeechRecognitionResultStatus.Success)
+        {
+            Console.WriteLine($"ERRO CRÍTICO: não consegui preparar os comandos de voz ({compilacao.Status}).");
+            rec.Dispose();
+            return null;
+        }
+
+        // Sem isso a sessão contínua encerra sozinha após um período de silêncio.
+        rec.ContinuousRecognitionSession.AutoStopSilenceTimeout = TimeSpan.FromDays(1);
+
+        // Com ruído ambiente o reconhecedor pode nunca detectar o fim da fala e ficar preso.
+        // Os tempos ficam no padrão (encurtá-los cortava as frases); o vigia resolve o travamento.
+        rec.StateChanged += (s, e) =>
+        {
+            if (s != _reconhecedor) return;
+            _estado = e.State;
+            _ultimaMudanca = DateTime.Now;
+            Avisar(() => AoOuvir?.Invoke(e.State == SpeechRecognizerState.SpeechDetected));
+            if (_debug) Console.WriteLine($"[VOZ] Estado: {e.State}");
+        };
+
+        // Diagnóstico: defina EZIO_DEBUG_VOZ=1 para ver o que o reconhecedor está captando.
+        if (_debug)
+            rec.HypothesisGenerated += (s, e) => Console.WriteLine($"[VOZ] Ouvindo: '{e.Hypothesis.Text}'");
+
+        rec.ContinuousRecognitionSession.ResultGenerated += async (s, e) =>
+        {
+            _ultimaMudanca = DateTime.Now;
+            try { await TratarResultadoAsync(e.Result); }
+            catch (Exception ex) { Console.WriteLine($"[EZIO] Erro ao executar comando: {ex.Message}"); }
+        };
+
+        rec.ContinuousRecognitionSession.Completed += async (s, e) =>
+        {
+            if (rec != _reconhecedor) return;     // reconhecedor antigo, já substituído
+            if (_pausado) return;                 // parada intencional (fala ou ditado); quem pausou retoma
+            Console.WriteLine($"[EZIO] Escuta encerrada ({e.Status}). Reiniciando...");
+            await Task.Delay(1000);
+            // Encerrada por si só (microfone tomado, erro de áudio): recria do zero, reiniciar o mesmo não basta.
+            await ReconstruirAsync($"a escuta encerrou ({e.Status})");
+        };
+        return rec;
+    }
+
+    /// <summary>
+    /// Troca o reconhecedor por um novo e volta a ouvir. Durante uma pausa, só marca para recriar na retomada.
+    /// </summary>
+    private async Task ReconstruirAsync(string motivo, bool registrar = true)
+    {
+        await _trava.WaitAsync();
+        try
+        {
+            if (_pausado) { _reconstruirAoRetomar = true; return; }
+            await ReconstruirComTravaAsync(motivo, registrar);
+        }
+        finally { _trava.Release(); }
+    }
+
+    // Chamar com _trava já obtida e sem pausa.
+    private async Task ReconstruirComTravaAsync(string motivo, bool registrar)
+    {
+        if (registrar) Console.WriteLine($"[EZIO] Recriando a escuta: {motivo}.");
+        _reconstruirAoRetomar = false;
+        var antigo = _reconhecedor;
+        try
+        {
+            var novo = await CriarReconhecedorAsync();
+            if (novo == null) return;
+            _reconhecedor = novo;
+            _estado = SpeechRecognizerState.Idle;
+            _ultimaMudanca = DateTime.Now;
+            if (antigo != null)
+            {
+                try { await antigo.ContinuousRecognitionSession.CancelAsync(); } catch { }
+                antigo.Dispose();
+            }
+            await novo.ContinuousRecognitionSession.StartAsync();
+        }
+        catch (Exception ex) { Console.WriteLine($"ERRO CRÍTICO: não consegui recriar a escuta: {DescreverErro(ex)}"); }
     }
 
     /// <summary>
@@ -117,7 +170,7 @@ public sealed class Ouvido : IEscuta
             switch (resultado.Desfecho)
             {
                 case DesfechoEscuta.Frase: return resultado.Texto;
-                case DesfechoEscuta.Silencio: FalarErro("Não entendi a anotação."); return null;
+                case DesfechoEscuta.Silencio or DesfechoEscuta.NaoEntendido: FalarErro("Não entendi a anotação."); return null;
                 default: FalarErro(resultado.Erro!); return null;
             }
         }
@@ -133,6 +186,20 @@ public sealed class Ouvido : IEscuta
     /// a pessoa começar a falar.
     /// </summary>
     public async Task<ResultadoEscuta> OuvirLivreAsync(TimeSpan silencioInicial)
+    {
+        if (ReconhecedorLivre is { } preferido)
+        {
+            Avisar(() => AoOuvir?.Invoke(true));
+            ResultadoEscuta? ouvido;
+            try { ouvido = await preferido.OuvirAsync(silencioInicial); }
+            finally { Avisar(() => AoOuvir?.Invoke(false)); }
+            if (ouvido != null) return ouvido;
+            Console.WriteLine($"[EZIO] {preferido.Nome} indisponível; usando o ditado do Windows.");
+        }
+        return await DitadoWindowsAsync(silencioInicial);
+    }
+
+    private async Task<ResultadoEscuta> DitadoWindowsAsync(TimeSpan silencioInicial)
     {
         if (_reconhecedor == null) return ResultadoEscuta.Falha("Meu ouvido não está funcionando.");
         try
@@ -154,15 +221,16 @@ public sealed class Ouvido : IEscuta
             SpeechRecognitionResult resultado;
             try { resultado = await ditado.RecognizeAsync(); }
             finally { Avisar(() => AoOuvir?.Invoke(false)); }
-            if (_debug) Console.WriteLine($"[VOZ] Ditado: status={resultado.Status} texto='{resultado.Text}'");
+            // Sempre registrado: é o que explica uma conversa que "não entende".
+            Console.WriteLine($"[EZIO] Ditado: {resultado.Status}, confiança {resultado.Confidence}, texto '{resultado.Text}'");
 
             if (resultado.Status == SpeechRecognitionResultStatus.Success)
-                return string.IsNullOrWhiteSpace(resultado.Text) ? ResultadoEscuta.Silencio : ResultadoEscuta.DeFrase(resultado.Text.Trim());
+                return string.IsNullOrWhiteSpace(resultado.Text) ? ResultadoEscuta.NaoEntendido : ResultadoEscuta.DeFrase(resultado.Text.Trim());
             if (resultado.Status == SpeechRecognitionResultStatus.TimeoutExceeded)
                 return ResultadoEscuta.Silencio;
             if (resultado.Status == SpeechRecognitionResultStatus.NetworkFailure)
                 return ResultadoEscuta.Falha("Estou sem internet para entender o que você diz.");
-            return ResultadoEscuta.Silencio; // áudio ruim, cancelado etc.: tratado como "não ouvi"
+            return ResultadoEscuta.NaoEntendido; // áudio ruim, fala muito baixa ou embolada
         }
         catch (Exception ex) when ((uint)ex.HResult == HRESULT_PRIVACIDADE_FALA_RECUSADA)
         {
@@ -209,8 +277,13 @@ public sealed class Ouvido : IEscuta
             _ultimaMudanca = DateTime.Now;
             if (_reconhecedor == null) return;
             if (_debug) Console.WriteLine("[VOZ] Escuta retomada.");
+            if (_reconstruirAoRetomar) { await ReconstruirComTravaAsync("pedido durante a pausa", true); return; }
             try { await _reconhecedor.ContinuousRecognitionSession.StartAsync(); }
-            catch (Exception ex) { Console.WriteLine($"ERRO CRÍTICO: não consegui voltar a ouvir: {DescreverErro(ex)}"); }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[EZIO] Não consegui voltar a ouvir ({DescreverErro(ex)}); recriando a escuta.");
+                await ReconstruirComTravaAsync("falha ao retomar", false);
+            }
         }
         finally { _trava.Release(); }
     }
@@ -227,19 +300,31 @@ public sealed class Ouvido : IEscuta
         if (_aoComando != null) await _aoComando(comando);
     }
 
-    // Se ficar "ouvindo" por mais de 8 s sem concluir nada, cancela a sessão;
-    // o evento Completed reinicia a escuta.
-    private async Task VigiarTravamentoAsync(SpeechRecognizer rec)
+    // Vigia da escuta, a cada 2 s:
+    // - "ouvindo" por mais de 8 s sem concluir nada (ruído contínuo): cancela; o Completed recria.
+    // - nenhum sinal do microfone por muito tempo: recria preventivamente, porque a escuta pode ter
+    //   ficado surda sem avisar (outro programa usou o microfone, o áudio do Windows mudou).
+    private async Task VigiarAsync()
     {
         while (true)
         {
             await Task.Delay(2000);
+            if (_pausado || _reconhecedor is not { } rec) continue;
+            var parado = DateTime.Now - _ultimaMudanca;
             bool presoOuvindo = _estado is SpeechRecognizerState.SoundStarted or SpeechRecognizerState.SpeechDetected;
-            if (_pausado || !presoOuvindo || (DateTime.Now - _ultimaMudanca).TotalSeconds < 8) continue;
-
-            Console.WriteLine("[EZIO] Escuta travada (ruído contínuo?). Reiniciando...");
-            _ultimaMudanca = DateTime.Now;
-            try { await rec.ContinuousRecognitionSession.CancelAsync(); }
+            try
+            {
+                if (presoOuvindo && parado.TotalSeconds >= 8)
+                {
+                    Console.WriteLine("[EZIO] Escuta travada (ruído contínuo?). Reiniciando...");
+                    _ultimaMudanca = DateTime.Now;
+                    await rec.ContinuousRecognitionSession.CancelAsync();
+                }
+                else if (parado >= RevisaoPreventiva)
+                {
+                    await ReconstruirAsync("revisão preventiva", registrar: _debug);
+                }
+            }
             catch (Exception ex) { Console.WriteLine($"[EZIO] Falha ao reiniciar a escuta: {ex.Message}"); }
         }
     }

@@ -9,3 +9,6 @@ desktop.ini
 .superpowers/
 
 publish/
+
+# Cópia local dos logs do Ezio (ler-log.ps1)
+.logs-copia/

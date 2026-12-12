@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using Ezio.Contratos;
+using EzioHost.Eventos;
 using EzioHost.Servicos;
 using EzioHost.Sistema;
 using static EzioHost.Voz.Fala;
@@ -14,8 +16,9 @@ public sealed class ExecutorComandos
     private readonly MonitorSistema _monitor;
     private readonly Ouvido _ouvido;
     private readonly EstadoEzio _estado;
+    private readonly ControleRosto _rosto;
 
-    public ExecutorComandos(Gemini gemini, Clima clima, Anotacoes anotacoes, MonitorSistema monitor, Ouvido ouvido, EstadoEzio estado)
+    public ExecutorComandos(Gemini gemini, Clima clima, Anotacoes anotacoes, MonitorSistema monitor, Ouvido ouvido, EstadoEzio estado, ControleRosto rosto)
     {
         _gemini = gemini;
         _clima = clima;
@@ -23,6 +26,7 @@ public sealed class ExecutorComandos
         _monitor = monitor;
         _ouvido = ouvido;
         _estado = estado;
+        _rosto = rosto;
     }
 
     public async Task ExecutarAsync(string comando)
@@ -35,6 +39,7 @@ public sealed class ExecutorComandos
             {
                 var agora = DateTime.Now;
                 var cpu = _monitor.CpuPercentual();
+                _rosto.AoPensar();
                 string dadosClima = await _clima.TemperaturaGoianiaAsync();
 
                 string prompt = $@"
@@ -43,13 +48,14 @@ public sealed class ExecutorComandos
                 Instrução: Aja como JARVIS. Seja fluido, natural e levemente sarcástico.
               ";
 
-                Responder(await _gemini.PerguntarAsync(prompt));
+                await ResponderGeminiAsync(prompt);
                 break;
             }
             case "clima":
             {
+                _rosto.AoPensar();
                 string dadosClima = await _clima.TemperaturaGoianiaAsync();
-                Responder(await _gemini.PerguntarAsync($"O usuário quer saber do tempo (Goiânia: {dadosClima}). Fale de forma descontraída."));
+                await ResponderGeminiAsync($"O usuário quer saber do tempo (Goiânia: {dadosClima}). Fale de forma descontraída.");
                 break;
             }
             case "ler_clipboard":
@@ -57,7 +63,7 @@ public sealed class ExecutorComandos
                 string conteudo = AreaTransferencia.LerTexto();
                 if (string.IsNullOrWhiteSpace(conteudo)) { Responder("Nada copiado."); break; }
                 if (conteudo.Length > 2000) conteudo = conteudo.Substring(0, 2000);
-                Responder(await _gemini.PerguntarAsync($"Resuma este texto de forma coloquial e fluida em Português: '{conteudo}'"));
+                await ResponderGeminiAsync($"Resuma este texto de forma coloquial e fluida em Português: '{conteudo}'");
                 break;
             }
             case "anotar":
@@ -68,18 +74,18 @@ public sealed class ExecutorComandos
             {
                 string notas = _anotacoes.Ler();
                 if (string.IsNullOrWhiteSpace(notas)) Responder("Vazio.");
-                else Responder(await _gemini.PerguntarAsync($"Leia essas notas de forma natural, como uma conversa: '{notas}'"));
+                else await ResponderGeminiAsync($"Leia essas notas de forma natural, como uma conversa: '{notas}'");
                 break;
             }
             case "limpar_notas": _anotacoes.Limpar(); Responder("Limpo."); break;
             case "status":
             {
                 var cpu = _monitor.CpuPercentual();
-                Responder(await _gemini.PerguntarAsync($"CPU {cpu}%. Dê um status report rápido e fluido."));
+                await ResponderGeminiAsync($"CPU {cpu}%. Dê um status report rápido e fluido.");
                 break;
             }
             case "bloquear": Responder("Iniciando bloqueio."); WindowsNativo.BloquearTela(); break;
-            case "quem_sou": Responder(await _gemini.PerguntarAsync("Quem é você? Responda curto e natural.")); break;
+            case "quem_sou": await ResponderGeminiAsync("Quem é você? Responda curto e natural."); break;
 
             // RÁPIDOS
             case "volume_mais": WindowsNativo.AumentarVolume(); break;
@@ -92,6 +98,15 @@ public sealed class ExecutorComandos
             case "abrir_code": Responder("VS Code."); try { Process.Start("explorer", "code"); } catch { } break;
             case "abrir_calculadora": Process.Start("calc.exe"); break;
         }
+    }
+
+    // Pensando enquanto o Gemini responde; a resposta é falada como Resposta, e um erro com cara de bravo.
+    private async Task ResponderGeminiAsync(string prompt)
+    {
+        _rosto.AoPensar();
+        var resposta = await _gemini.PerguntarAsync(prompt);
+        if (resposta.Falhou) _rosto.AoErro();
+        Responder(resposta.Texto, TipoFala.Resposta);
     }
 
     private async Task AnotarAsync()

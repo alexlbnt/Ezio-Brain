@@ -1,3 +1,4 @@
+using Ezio.Contratos;
 using Windows.Globalization;
 using Windows.Media.SpeechRecognition;
 
@@ -22,6 +23,15 @@ public sealed class Ouvido
     private readonly SemaphoreSlim _trava = new(1, 1); // serializa parar/iniciar a sessão
     private SpeechRecognizerState _estado = SpeechRecognizerState.Idle;
     private DateTime _ultimaMudanca = DateTime.Now;
+
+    // Ganchos de publicação (rosto e canal de eventos). Rodam na thread do reconhecedor:
+    // são baratos e nunca lançam (ver Avisar), para não atrapalhar a escuta.
+    /// <summary>Frase reconhecida e o comando interno correspondente.</summary>
+    public Action<string, string>? AoReconhecer { get; set; }
+    /// <summary>true quando o reconhecedor detecta fala; false ao sair desse estado.</summary>
+    public Action<bool>? AoOuvir { get; set; }
+    /// <summary>Chamado antes de falar uma mensagem de erro do ditado.</summary>
+    public Action? AoErro { get; set; }
 
     /// <summary>Começa a ouvir. <paramref name="aoComando"/> recebe o comando interno (ex.: "acordar").</summary>
     public async Task IniciarAsync(Func<string, Task> aoComando)
@@ -48,6 +58,7 @@ public sealed class Ouvido
             {
                 _estado = e.State;
                 _ultimaMudanca = DateTime.Now;
+                Avisar(() => AoOuvir?.Invoke(e.State == SpeechRecognizerState.SpeechDetected));
                 if (_debug) Console.WriteLine($"[VOZ] Estado: {e.State}");
             };
 
@@ -112,31 +123,34 @@ public sealed class Ouvido
             if (compilacao.Status != SpeechRecognitionResultStatus.Success)
             {
                 Console.WriteLine($"[EZIO] Ditado indisponível ({compilacao.Status}).");
-                Fala.Responder("Não consegui preparar o ditado.");
+                FalarErro("Não consegui preparar o ditado.");
                 return null;
             }
 
             if (_debug) ditado.HypothesisGenerated += (s, e) => Console.WriteLine($"[VOZ] Ditado ouvindo: '{e.Hypothesis.Text}'");
-            var resultado = await ditado.RecognizeAsync();
+            Avisar(() => AoOuvir?.Invoke(true));
+            SpeechRecognitionResult resultado;
+            try { resultado = await ditado.RecognizeAsync(); }
+            finally { Avisar(() => AoOuvir?.Invoke(false)); }
             if (_debug) Console.WriteLine($"[VOZ] Ditado: status={resultado.Status} texto='{resultado.Text}'");
             if (resultado.Status == SpeechRecognitionResultStatus.Success && !string.IsNullOrWhiteSpace(resultado.Text))
                 return resultado.Text;
 
-            Fala.Responder("Não entendi a anotação.");
+            FalarErro("Não entendi a anotação.");
             return null;
         }
         catch (Exception ex) when ((uint)ex.HResult == HRESULT_PRIVACIDADE_FALA_RECUSADA)
         {
             Console.WriteLine($"[EZIO] Ditado bloqueado: {DescreverErro(ex)}");
             if (_debug) Console.WriteLine($"[VOZ] Detalhe: {ex}");
-            Fala.Responder("Para anotar, ligue o reconhecimento de fala online nas configurações de privacidade do Windows.");
+            FalarErro("Para anotar, ligue o reconhecimento de fala online nas configurações de privacidade do Windows.");
             return null;
         }
         catch (Exception ex)
         {
             Console.WriteLine($"[EZIO] Erro no ditado: {DescreverErro(ex)}");
             if (_debug) Console.WriteLine($"[VOZ] Detalhe: {ex}");
-            Fala.Responder("Erro no ditado.");
+            FalarErro("Erro no ditado.");
             return null;
         }
         finally
@@ -190,6 +204,7 @@ public sealed class Ouvido
         if (!FrasesVoz.Comandos.TryGetValue(resultado.Text.ToLowerInvariant(), out var comando)) return;
 
         Console.WriteLine($"[EZIO] Comando: '{resultado.Text}' ({resultado.Confidence})");
+        Avisar(() => AoReconhecer?.Invoke(resultado.Text, comando));
         if (_aoComando != null) await _aoComando(comando);
     }
 
@@ -208,6 +223,20 @@ public sealed class Ouvido
             try { await rec.ContinuousRecognitionSession.CancelAsync(); }
             catch (Exception ex) { Console.WriteLine($"[EZIO] Falha ao reiniciar a escuta: {ex.Message}"); }
         }
+    }
+
+    // O rosto fica bravo antes da fala de erro; a mensagem vai como Resposta para aparecer na ilha.
+    private void FalarErro(string mensagem)
+    {
+        Avisar(() => AoErro?.Invoke());
+        Fala.Responder(mensagem, TipoFala.Resposta);
+    }
+
+    // Um gancho com defeito não pode derrubar o reconhecedor.
+    private static void Avisar(Action gancho)
+    {
+        try { gancho(); }
+        catch (Exception ex) { Console.WriteLine($"[EZIO] Falha ao publicar evento: {ex.Message}"); }
     }
 
     private static string DescreverErro(Exception ex) => (uint)ex.HResult switch

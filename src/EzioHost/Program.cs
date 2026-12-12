@@ -1,3 +1,4 @@
+using Ezio.Contratos;
 using EzioHost;
 using EzioHost.Api;
 using EzioHost.Eventos;
@@ -51,6 +52,8 @@ var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
 // Barramento criado antes da voz para que as publicações dos próximos passos recebam a mesma instância.
 var barramento = new BarramentoEventos(TimeProvider.System);
 
+var rosto = new ControleRosto(barramento, TimeProvider.System);
+
 var estado = new EstadoEzio();
 var monitor = new MonitorSistema();
 var ouvido = new Ouvido();
@@ -60,10 +63,38 @@ var executor = new ExecutorComandos(
     new Anotacoes(caminhoAnotacoes),
     monitor,
     ouvido,
-    estado);
+    estado,
+    rosto);
 
 // O microfone capta a voz do próprio Ezio: enquanto ele fala, a escuta de comandos fica pausada.
 Fala.ConfigurarPausaDaEscuta(ouvido.PausarAsync, ouvido.RetomarAsync);
+
+// Publicação da voz: rosto, comandos reconhecidos e falas seguem para quem assina /eventos.
+Fala.ConfigurarEventos(
+    aoComecar: (texto, tipo) =>
+    {
+        rosto.AoFalar();
+        barramento.Publicar(new EventoFala(texto, tipo));
+    },
+    aoTerminar: () =>
+    {
+        barramento.Publicar(new EventoFalaFim());
+        rosto.AoFimDaFala();
+    });
+ouvido.AoReconhecer = (frase, comando) =>
+{
+    barramento.Publicar(new EventoComando(frase, comando));
+    rosto.AoComando();
+};
+ouvido.AoOuvir = rosto.AoOuvir;
+ouvido.AoErro = rosto.AoErro;
+
+// Dormir é decidido por tempo, não por evento: um timer confere o rosto a cada 30 s.
+_ = Task.Run(async () =>
+{
+    using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+    while (await timer.WaitForNextTickAsync()) rosto.Verificar();
+});
 _ = ouvido.IniciarAsync(executor.ExecutarAsync);
 
 app.UseWebSockets();

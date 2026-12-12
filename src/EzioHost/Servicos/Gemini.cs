@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace EzioHost.Servicos;
 
-/// <summary>Cliente HTTP do Google Gemini. Devolve sempre um texto pronto para ser falado.</summary>
+/// <summary>Cliente HTTP do Google Gemini. Devolve sempre um texto pronto para ser falado, marcando se é uma mensagem de falha.</summary>
 public sealed class Gemini
 {
     private const string PromptSistema =
@@ -25,12 +25,12 @@ public sealed class Gemini
 
     public bool Configurado => !string.IsNullOrWhiteSpace(_apiKey);
 
-    public async Task<string> PerguntarAsync(string promptDoUsuario)
+    public async Task<RespostaGemini> PerguntarAsync(string promptDoUsuario)
     {
         if (!Configurado)
         {
             Console.WriteLine("[GEMINI] Chave não configurada.");
-            return "Minha chave do Gemini não está configurada.";
+            return new RespostaGemini("Minha chave do Gemini não está configurada.", true);
         }
         try
         {
@@ -56,22 +56,22 @@ public sealed class Gemini
                     if (!string.IsNullOrWhiteSpace(texto))
                     {
                         Console.WriteLine($"[GEMINI] OK ({_modelo}): {texto.Trim()}");
-                        return texto;
+                        return new RespostaGemini(texto, false);
                     }
                 }
                 Console.WriteLine($"[GEMINI] Resposta sem texto (possível bloqueio de conteúdo): {corpo}");
-                return "Não consegui formular uma resposta.";
+                return new RespostaGemini("Não consegui formular uma resposta.", true);
             }
 
             Console.WriteLine($"[GEMINI] HTTP {(int)response.StatusCode}: {ExtrairErro(corpo)}");
-            if ((int)response.StatusCode == 429) return "Estou processando muita informação. Aguarde.";
+            if ((int)response.StatusCode == 429) return new RespostaGemini("Estou processando muita informação. Aguarde.", true);
             if (corpo.Contains("API_KEY_INVALID") || response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-                return "Minha chave do Gemini é inválida.";
-            return "O Gemini retornou um erro.";
+                return new RespostaGemini("Minha chave do Gemini é inválida.", true);
+            return new RespostaGemini("O Gemini retornou um erro.", true);
         }
-        catch (TaskCanceledException) { Console.WriteLine("[GEMINI] Tempo esgotado."); return "O Gemini demorou demais para responder."; }
-        catch (HttpRequestException ex) { Console.WriteLine($"[GEMINI] Falha de rede: {ex.Message}"); return "Erro de conexão."; }
-        catch (Exception ex) { Console.WriteLine($"[GEMINI] Erro inesperado: {ex.Message}"); return "Erro ao falar com o Gemini."; }
+        catch (TaskCanceledException) { Console.WriteLine("[GEMINI] Tempo esgotado."); return new RespostaGemini("O Gemini demorou demais para responder.", true); }
+        catch (HttpRequestException ex) { Console.WriteLine($"[GEMINI] Falha de rede: {ex.Message}"); return new RespostaGemini("Erro de conexão.", true); }
+        catch (Exception ex) { Console.WriteLine($"[GEMINI] Erro inesperado: {ex.Message}"); return new RespostaGemini("Erro ao falar com o Gemini.", true); }
     }
 
     private static string ExtrairErro(string corpo)
@@ -84,3 +84,6 @@ public sealed class Gemini
         catch { return corpo; }
     }
 }
+
+/// <summary>Texto para falar; <paramref name="Falhou"/> indica que é uma mensagem de erro, não uma resposta.</summary>
+public sealed record RespostaGemini(string Texto, bool Falhou);

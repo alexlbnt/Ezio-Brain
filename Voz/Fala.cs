@@ -15,10 +15,10 @@ public static class Fala
                 synth.SetOutputToDefaultAudioDevice();
                 synth.Rate = 2; // voz acelerada
 
-                var vozes = synth.GetInstalledVoices();
-                var voz = vozes.FirstOrDefault(v => v.VoiceInfo.Name.Contains("Daniel"))
-                       ?? vozes.FirstOrDefault(v => v.VoiceInfo.Culture.Name == "pt-BR" && v.VoiceInfo.Gender == VoiceGender.Male);
-                if (voz != null) synth.SelectVoice(voz.VoiceInfo.Name);
+                var vozes = synth.GetInstalledVoices().Select(v => v.VoiceInfo).OfType<VoiceInfo>().ToList();
+                var voz = vozes.FirstOrDefault(v => v.Name?.Contains("Daniel") == true)
+                       ?? vozes.FirstOrDefault(v => v.Culture?.Name == "pt-BR" && v.Gender == VoiceGender.Male);
+                if (voz?.Name != null) synth.SelectVoice(voz.Name);
 
                 synth.Speak(texto);
             }

@@ -52,6 +52,8 @@ var executor = new ExecutorComandos(
     ouvido,
     estado);
 
+// O microfone capta a voz do próprio Ezio: enquanto ele fala, a escuta de comandos fica pausada.
+Fala.ConfigurarPausaDaEscuta(ouvido.PausarAsync, ouvido.RetomarAsync);
 _ = ouvido.IniciarAsync(executor.ExecutarAsync);
 
 app.MapRelogioApi(apiToken, monitor, estado);

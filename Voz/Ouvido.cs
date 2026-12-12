@@ -17,7 +17,9 @@ public sealed class Ouvido
 
     private SpeechRecognizer? _reconhecedor; // mantido como campo para não ser coletado pelo GC
     private Func<string, Task>? _aoComando;
-    private volatile bool _pausado;          // true enquanto o ditado usa o microfone
+    private volatile bool _pausado;          // true enquanto o Ezio fala ou o ditado usa o microfone
+    private int _pausas;                     // pausas pedidas e ainda não retomadas (fala e ditado se sobrepõem)
+    private readonly SemaphoreSlim _trava = new(1, 1); // serializa parar/iniciar a sessão
     private SpeechRecognizerState _estado = SpeechRecognizerState.Idle;
     private DateTime _ultimaMudanca = DateTime.Now;
 
@@ -64,11 +66,17 @@ public sealed class Ouvido
 
             rec.ContinuousRecognitionSession.Completed += async (s, e) =>
             {
-                if (_pausado) return; // parada intencional para o ditado
+                if (_pausado) return; // parada intencional (fala ou ditado)
                 Console.WriteLine($"[EZIO] Escuta encerrada ({e.Status}). Reiniciando...");
                 await Task.Delay(1000);
-                try { await rec.ContinuousRecognitionSession.StartAsync(); }
+                await _trava.WaitAsync();
+                try
+                {
+                    if (_pausado) return; // pausou durante a espera; quem pausou retoma
+                    await rec.ContinuousRecognitionSession.StartAsync();
+                }
                 catch (Exception ex) { Console.WriteLine($"ERRO CRÍTICO: não consegui voltar a ouvir: {DescreverErro(ex)}"); }
+                finally { _trava.Release(); }
             };
 
             _reconhecedor = rec;
@@ -88,13 +96,11 @@ public sealed class Ouvido
     /// </summary>
     public async Task<string?> DitarAsync()
     {
-        var rec = _reconhecedor;
-        if (rec == null) return null;
+        if (_reconhecedor == null) return null;
 
-        _pausado = true;
+        await PausarAsync();
         try
         {
-            await rec.ContinuousRecognitionSession.StopAsync();
             await Fala.FalarAsync("Pode ditar.");
 
             using var ditado = new SpeechRecognizer(new Language("pt-BR"));
@@ -131,10 +137,45 @@ public sealed class Ouvido
         }
         finally
         {
+            await RetomarAsync();
+        }
+    }
+
+    /// <summary>
+    /// Para de ouvir comandos (o microfone captaria a voz do próprio Ezio). Pode ser chamado
+    /// de novo antes de retomar; a escuta só volta quando cada pausa tiver sido retomada.
+    /// </summary>
+    public async Task PausarAsync()
+    {
+        await _trava.WaitAsync();
+        try
+        {
+            if (++_pausas > 1) return;
+            _pausado = true;
+            if (_reconhecedor == null) return;
+            if (_debug) Console.WriteLine("[VOZ] Escuta pausada.");
+            // Cancel e não Stop: o Stop espera terminar a frase em andamento, o que com ruído pode não acontecer.
+            try { await _reconhecedor.ContinuousRecognitionSession.CancelAsync(); }
+            catch (Exception ex) { if (_debug) Console.WriteLine($"[VOZ] Pausa: {ex.Message}"); }
+        }
+        finally { _trava.Release(); }
+    }
+
+    /// <summary>Desfaz uma <see cref="PausarAsync"/>.</summary>
+    public async Task RetomarAsync()
+    {
+        await _trava.WaitAsync();
+        try
+        {
+            if (_pausas == 0 || --_pausas > 0) return;
             _pausado = false;
-            try { await rec.ContinuousRecognitionSession.StartAsync(); }
+            _ultimaMudanca = DateTime.Now;
+            if (_reconhecedor == null) return;
+            if (_debug) Console.WriteLine("[VOZ] Escuta retomada.");
+            try { await _reconhecedor.ContinuousRecognitionSession.StartAsync(); }
             catch (Exception ex) { Console.WriteLine($"ERRO CRÍTICO: não consegui voltar a ouvir: {DescreverErro(ex)}"); }
         }
+        finally { _trava.Release(); }
     }
 
     private async Task TratarResultadoAsync(SpeechRecognitionResult resultado)

@@ -116,7 +116,9 @@ public sealed class Ouvido
                 return null;
             }
 
+            if (_debug) ditado.HypothesisGenerated += (s, e) => Console.WriteLine($"[VOZ] Ditado ouvindo: '{e.Hypothesis.Text}'");
             var resultado = await ditado.RecognizeAsync();
+            if (_debug) Console.WriteLine($"[VOZ] Ditado: status={resultado.Status} texto='{resultado.Text}'");
             if (resultado.Status == SpeechRecognitionResultStatus.Success && !string.IsNullOrWhiteSpace(resultado.Text))
                 return resultado.Text;
 
@@ -126,12 +128,14 @@ public sealed class Ouvido
         catch (Exception ex) when ((uint)ex.HResult == HRESULT_PRIVACIDADE_FALA_RECUSADA)
         {
             Console.WriteLine($"[EZIO] Ditado bloqueado: {DescreverErro(ex)}");
+            if (_debug) Console.WriteLine($"[VOZ] Detalhe: {ex}");
             Fala.Responder("Para anotar, ligue o reconhecimento de fala online nas configurações de privacidade do Windows.");
             return null;
         }
         catch (Exception ex)
         {
             Console.WriteLine($"[EZIO] Erro no ditado: {DescreverErro(ex)}");
+            if (_debug) Console.WriteLine($"[VOZ] Detalhe: {ex}");
             Fala.Responder("Erro no ditado.");
             return null;
         }

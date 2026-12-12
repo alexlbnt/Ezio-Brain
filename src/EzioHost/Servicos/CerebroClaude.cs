@@ -1,3 +1,4 @@
+using System.Text;
 using Anthropic;
 using Anthropic.Exceptions;
 using Anthropic.Models.Messages;
@@ -8,17 +9,6 @@ namespace EzioHost.Servicos;
 public sealed class CerebroClaude : ICerebro
 {
     public const string ModeloPadrao = "claude-haiku-5-5";
-
-    // Fixo (sem hora nem dados variáveis) para poder ser reaproveitado em cache quando crescer.
-    private const string PromptSistema = """
-        Você é o Ezio, o assistente pessoal do Alex, que roda no computador dele em Goiânia.
-        Sua resposta será FALADA por um sintetizador de voz, então:
-        - Responda em português do Brasil, como uma pessoa real conversando, não como um robô.
-        - Use frases curtas. Por padrão, no máximo duas ou três frases, a menos que o Alex peça detalhes.
-        - Nunca use markdown, asteriscos, listas, títulos, emojis ou links.
-        - Escreva números e siglas de um jeito que soe natural em voz alta.
-        Personalidade: estilo JARVIS, prestativo, confiante e levemente sarcástico, sem exagero.
-        """;
 
     private readonly AnthropicClient? _cliente;
     private readonly string _modelo;
@@ -34,7 +24,21 @@ public sealed class CerebroClaude : ICerebro
     public string Nome => "Claude";
     public bool Configurado => _cliente != null;
 
-    public async Task<RespostaCerebro> PerguntarAsync(string prompt)
+    public Task<RespostaCerebro> PerguntarAsync(string prompt) =>
+        PedirAsync(PersonalidadeEzio.Base, [new UserMessageParam { Content = prompt }], null);
+
+    public Task<RespostaCerebro> ConversarAsync(IReadOnlyList<TurnoConversa> historico, string contexto, Action<string> aoTrecho)
+    {
+        List<MessageParam> mensagens = historico
+            .Select(t => t.DoUsuario
+                ? (MessageParam)new UserMessageParam { Content = t.Texto }
+                : new AssistantMessageParam { Content = t.Texto })
+            .ToList();
+        return PedirAsync(PersonalidadeEzio.ParaConversa(contexto), mensagens, aoTrecho);
+    }
+
+    // Sempre em streaming: a conversa fala as frases à medida que chegam; a pergunta avulsa só junta tudo.
+    private async Task<RespostaCerebro> PedirAsync(string sistema, List<MessageParam> mensagens, Action<string>? aoTrecho)
     {
         if (_cliente == null)
         {
@@ -43,31 +47,46 @@ public sealed class CerebroClaude : ICerebro
         }
         try
         {
-            var resposta = await _cliente.Messages.Create(new MessageCreateParams
+            var parametros = new MessageCreateParams
             {
                 Model = _modelo,
                 MaxTokens = 2048,
-                System = PromptSistema,
+                System = sistema,
                 // Voz pede resposta rápida: pensar pouco.
                 OutputConfig = new OutputConfig { Effort = Effort.Low },
-                Messages = [new UserMessageParam { Content = prompt }],
-            });
+                Messages = mensagens,
+            };
 
-            if (resposta.StopReason == "refusal")
+            var texto = new StringBuilder();
+            string? motivoFim = null;
+            await foreach (RawMessageStreamEvent evento in _cliente.Messages.CreateStreaming(parametros))
             {
-                Console.WriteLine($"[CLAUDE] Recusou responder ({resposta.StopDetails?.Category}).");
+                if (evento.TryPickContentBlockDelta(out var bloco) && bloco.Delta.TryPickText(out var trecho))
+                {
+                    texto.Append(trecho.Text);
+                    aoTrecho?.Invoke(trecho.Text);
+                }
+                else if (evento.TryPickDelta(out var fim) && fim.Delta.StopReason is { } motivo)
+                {
+                    motivoFim = motivo.Raw();
+                }
+            }
+
+            if (motivoFim == "refusal")
+            {
+                Console.WriteLine("[CLAUDE] Recusou responder.");
                 return new RespostaCerebro("Prefiro não responder isso.", true);
             }
 
-            string texto = string.Concat(resposta.Content.Select(b => b.Value).OfType<TextBlock>().Select(t => t.Text)).Trim();
-            if (texto.Length == 0)
+            string resposta = texto.ToString().Trim();
+            if (resposta.Length == 0)
             {
-                Console.WriteLine($"[CLAUDE] Resposta sem texto (stop_reason={resposta.StopReason}).");
+                Console.WriteLine($"[CLAUDE] Resposta sem texto (stop_reason={motivoFim}).");
                 return new RespostaCerebro("Não consegui formular uma resposta.", true);
             }
 
-            Console.WriteLine($"[CLAUDE] OK ({_modelo}): {texto}");
-            return new RespostaCerebro(texto, false);
+            Console.WriteLine($"[CLAUDE] OK ({_modelo}): {resposta}");
+            return new RespostaCerebro(resposta, false);
         }
         catch (AnthropicUnauthorizedException) { Console.WriteLine("[CLAUDE] Chave inválida (401)."); return new RespostaCerebro("Minha chave do Claude é inválida.", true); }
         catch (AnthropicRateLimitException) { Console.WriteLine("[CLAUDE] Limite de uso (429)."); return new RespostaCerebro("Estou processando muita informação. Aguarde.", true); }

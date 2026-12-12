@@ -143,7 +143,7 @@ public sealed class EstadoIlha : INotifyPropertyChanged
         if (conversa is not null)
             Dados = _dados! with { Conversa = conversa };
 
-        if (fala.Tipo == TipoFala.Resposta)
+        if (fala.Tipo is TipoFala.Resposta or TipoFala.Continuacao)
         {
             _respostaEmAndamento = true;
             _prazoParaFechar = null;

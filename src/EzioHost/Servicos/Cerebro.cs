@@ -9,12 +9,48 @@ public interface ICerebro
     /// <summary>false quando falta a chave: nem vale a pena tentar.</summary>
     bool Configurado { get; }
 
-    /// <summary>Devolve sempre um texto pronto para ser falado, marcando se é uma mensagem de falha.</summary>
+    /// <summary>Pergunta avulsa. Devolve sempre um texto pronto para ser falado, marcando se é uma mensagem de falha.</summary>
     Task<RespostaCerebro> PerguntarAsync(string prompt);
+
+    /// <summary>
+    /// Próxima fala do Ezio numa conversa. <paramref name="historico"/> alterna usuário e Ezio e termina no usuário.
+    /// <paramref name="aoTrecho"/> recebe o texto à medida que chega (pode ser tudo de uma vez).
+    /// A resposta devolvida tem o texto completo; se <c>Falhou</c>, o texto é a mensagem de erro, que não passou por <paramref name="aoTrecho"/>.
+    /// </summary>
+    Task<RespostaCerebro> ConversarAsync(IReadOnlyList<TurnoConversa> historico, string contexto, Action<string> aoTrecho);
 }
 
 /// <summary>Texto para falar; <paramref name="Falhou"/> indica que é uma mensagem de erro, não uma resposta.</summary>
 public sealed record RespostaCerebro(string Texto, bool Falhou);
+
+/// <summary>Uma fala na conversa: do Alex (<paramref name="DoUsuario"/>) ou do Ezio.</summary>
+public sealed record TurnoConversa(bool DoUsuario, string Texto);
+
+/// <summary>Personalidade comum a todos os cérebros.</summary>
+public static class PersonalidadeEzio
+{
+    // Fixo (sem hora nem dados variáveis) para poder ser reaproveitado em cache quando crescer.
+    public const string Base = """
+        Você é o Ezio, o assistente pessoal do Alex, que roda no computador dele em Goiânia.
+        Sua resposta será FALADA por um sintetizador de voz, então:
+        - Responda em português do Brasil, como uma pessoa real conversando, não como um robô.
+        - Use frases curtas. Por padrão, no máximo duas ou três frases, a menos que o Alex peça detalhes.
+        - Nunca use markdown, asteriscos, listas, títulos, emojis ou links.
+        - Escreva números e siglas de um jeito que soe natural em voz alta.
+        Personalidade: estilo JARVIS, prestativo, confiante e levemente sarcástico, sem exagero.
+        """;
+
+    public const string Conversa = """
+
+        Agora você está numa conversa contínua por voz com o Alex, como numa ligação.
+        - O que ele diz chega por reconhecimento de fala e pode ter palavras erradas: interprete com bom senso e, se não fizer sentido, peça para ele repetir.
+        - Mantenha o ritmo de conversa: respostas curtas, e só faça uma pergunta de volta quando ajudar.
+        - Nesta conversa você ainda não consegue agir no computador (música, volume, abrir programas, anotações). Se ele pedir, diga que isso ainda não funciona no modo conversa e que ele pode sair dizendo "tchau Ezio" e usar o comando de voz.
+        - Para encerrar, ele diz "tchau Ezio". Não precisa lembrar isso a cada resposta.
+        """;
+
+    public static string ParaConversa(string contexto) => $"{Base}{Conversa}\nContexto: {contexto}";
+}
 
 /// <summary>
 /// Pergunta ao cérebro principal e, se ele não estiver configurado ou falhar, ao de reserva.
@@ -34,20 +70,31 @@ public sealed class CerebroComReserva : ICerebro
     public string Nome => $"{_principal.Nome}+{_reserva.Nome}";
     public bool Configurado => _principal.Configurado || _reserva.Configurado;
 
-    public async Task<RespostaCerebro> PerguntarAsync(string prompt)
+    public Task<RespostaCerebro> PerguntarAsync(string prompt) =>
+        ComReservaAsync(c => c.PerguntarAsync(prompt), () => false);
+
+    public Task<RespostaCerebro> ConversarAsync(IReadOnlyList<TurnoConversa> historico, string contexto, Action<string> aoTrecho)
+    {
+        bool algoFoiDito = false;
+        void Repassar(string trecho) { algoFoiDito = true; aoTrecho(trecho); }
+        // Se o principal já falou parte da resposta, a reserva começaria outra do zero: melhor parar no erro.
+        return ComReservaAsync(c => c.ConversarAsync(historico, contexto, Repassar), () => algoFoiDito);
+    }
+
+    private async Task<RespostaCerebro> ComReservaAsync(Func<ICerebro, Task<RespostaCerebro>> perguntar, Func<bool> semVolta)
     {
         RespostaCerebro? falhaPrincipal = null;
         if (_principal.Configurado)
         {
-            var resposta = await _principal.PerguntarAsync(prompt);
-            if (!resposta.Falhou) return resposta;
+            var resposta = await perguntar(_principal);
+            if (!resposta.Falhou || semVolta()) return resposta;
             falhaPrincipal = resposta;
         }
 
         if (_reserva.Configurado)
         {
             if (falhaPrincipal != null) Console.WriteLine($"[CEREBRO] {_principal.Nome} falhou; usando {_reserva.Nome}.");
-            var resposta = await _reserva.PerguntarAsync(prompt);
+            var resposta = await perguntar(_reserva);
             if (!resposta.Falhou) return resposta;
             return falhaPrincipal ?? resposta;
         }

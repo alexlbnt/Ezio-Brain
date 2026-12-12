@@ -17,9 +17,11 @@ public sealed class ExecutorComandos
     private readonly Ouvido _ouvido;
     private readonly EstadoEzio _estado;
     private readonly ControleRosto _rosto;
+    private readonly SessaoConversa _conversa;
 
-    public ExecutorComandos(ICerebro cerebro, Clima clima, Anotacoes anotacoes, MonitorSistema monitor, Ouvido ouvido, EstadoEzio estado, ControleRosto rosto)
+    public ExecutorComandos(ICerebro cerebro, Clima clima, Anotacoes anotacoes, MonitorSistema monitor, Ouvido ouvido, EstadoEzio estado, ControleRosto rosto, SessaoConversa conversa)
     {
+        _conversa = conversa;
         _cerebro = cerebro;
         _clima = clima;
         _anotacoes = anotacoes;
@@ -66,6 +68,10 @@ public sealed class ExecutorComandos
                 await ResponderCerebroAsync($"Resuma este texto de forma coloquial e fluida em Português: '{conteudo}'");
                 break;
             }
+            case "conversar":
+                // Fora do evento do reconhecedor: a conversa pausa a sessão de comandos e dura minutos.
+                _ = Task.Run(_conversa.ConversarAsync);
+                break;
             case "anotar":
                 // Roda fora do evento do reconhecedor, porque o ditado precisa parar a sessão de comandos.
                 _ = Task.Run(AnotarAsync);

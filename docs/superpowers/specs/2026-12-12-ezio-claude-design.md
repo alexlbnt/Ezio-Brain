@@ -8,6 +8,8 @@
 > 5. Conta no Console da Anthropic criada.
 >
 > Ordem das fases: 1 → 2 → 5 → 3 → 4.
+>
+> Progresso: fase 1 concluída (Claude como cérebro, Gemini de reserva). Fase 2 concluída (modo conversa); falta validar com voz real.
 
 ## 1. Por que o Ezio parece limitado hoje
 

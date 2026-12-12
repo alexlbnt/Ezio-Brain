@@ -26,7 +26,22 @@ public sealed class Gemini : ICerebro
     public string Nome => "Gemini";
     public bool Configurado => !string.IsNullOrWhiteSpace(_apiKey);
 
-    public async Task<RespostaCerebro> PerguntarAsync(string promptDoUsuario)
+    public Task<RespostaCerebro> PerguntarAsync(string promptDoUsuario) =>
+        EnviarAsync(new { contents = new[] { new { parts = new[] { new { text = $"{PromptSistema}\nCONTEXTO: {promptDoUsuario}" } } } } });
+
+    // O Gemini responde de uma vez: o texto todo vai num único trecho.
+    public async Task<RespostaCerebro> ConversarAsync(IReadOnlyList<TurnoConversa> historico, string contexto, Action<string> aoTrecho)
+    {
+        var resposta = await EnviarAsync(new
+        {
+            system_instruction = new { parts = new[] { new { text = PersonalidadeEzio.ParaConversa(contexto) } } },
+            contents = historico.Select(t => new { role = t.DoUsuario ? "user" : "model", parts = new[] { new { text = t.Texto } } }).ToArray(),
+        });
+        if (!resposta.Falhou) aoTrecho(resposta.Texto);
+        return resposta;
+    }
+
+    private async Task<RespostaCerebro> EnviarAsync(object requestData)
     {
         if (!Configurado)
         {
@@ -35,7 +50,6 @@ public sealed class Gemini : ICerebro
         }
         try
         {
-            var requestData = new { contents = new[] { new { parts = new[] { new { text = $"{PromptSistema}\nCONTEXTO: {promptDoUsuario}" } } } } };
             using var request = new HttpRequestMessage(HttpMethod.Post, _url)
             {
                 Content = new StringContent(JsonSerializer.Serialize(requestData), Encoding.UTF8, "application/json")

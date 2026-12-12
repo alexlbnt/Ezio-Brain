@@ -7,6 +7,7 @@ O Ezio é um assistente pessoal inteligente que integra software desktop e hardw
 ### 🖥️ Desktop (C#)
 - **IA Generativa:** Usa o Claude (Anthropic, modelo Haiku) para respostas inteligentes e sarcásticas, com o Google Gemini de reserva.
 - **Comandos de Voz:** Reconhecimento de fala do Windows (offline, pt-BR) para mídia, abertura de apps e automação.
+- **Modo conversa:** diga "Ezio, vamos conversar" e fale livremente, como numa ligação. O Ezio lembra do que foi dito e responde frase a frase. Para sair, diga "tchau Ezio" (ou fique 20 s em silêncio). Usa o mesmo ditado das anotações, então exige o reconhecimento de fala online. Nesta fase ele ainda não controla o PC durante a conversa.
 - **Anotações por voz:** Ditado salvo em `ezio_memoria.txt` na Área de Trabalho.
 - **Leitura Inteligente:** Lê e resume textos copiados para a área de transferência.
 - **Host Local:** Serve uma API HTTP para comunicar com o hardware externo.
@@ -121,6 +122,8 @@ Ezio-Brain/
 │       └── Voz/
 │           ├── FrasesVoz.cs        # Frases aceitas → comando interno
 │           ├── Ouvido.cs           # Escuta contínua, vigia de travamento e ditado
+│           ├── SessaoConversa.cs   # Modo conversa: ciclo ouvir → pensar → falar e despedida
+│           ├── SeparadorFrases.cs  # Divide a resposta em streaming em frases para falar logo
 │           ├── ExecutorComandos.cs # O que cada comando faz
 │           └── Fala.cs             # Síntese de voz
 └── tests/

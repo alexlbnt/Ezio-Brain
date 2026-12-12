@@ -86,6 +86,21 @@ public class EstadoIlhaTestes
     }
 
     [Fact]
+    public void Continuacao_mantem_aberta_e_completa_a_resposta()
+    {
+        ComEstado();
+        Resposta();
+        _ilha.Aplicar(new EventoFalaFim());
+        _relogio.Advance(TimeSpan.FromSeconds(10)); // passou o prazo de 6 s da primeira frase
+        _ilha.Aplicar(new EventoFala("Beba água.", TipoFala.Continuacao));
+        _ilha.Tique();
+
+        Assert.True(_ilha.Aberta);
+        Assert.Equal("ezio clima", _ilha.Dados!.Conversa!.FraseOuvida);
+        Assert.Equal("Calor. Beba água.", _ilha.Dados.Conversa.Resposta);
+    }
+
+    [Fact]
     public void Confirmacao_nao_abre()
     {
         ComEstado();

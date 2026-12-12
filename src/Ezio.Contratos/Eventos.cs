@@ -4,7 +4,8 @@ namespace Ezio.Contratos;
 
 public enum Humor { Dormindo, Normal, Ouvindo, Pensando, Falando, Bravo }
 
-public enum TipoFala { Resposta, Confirmacao }
+// Continuacao: mais uma frase da mesma resposta (o modo conversa fala a resposta frase a frase).
+public enum TipoFala { Resposta, Confirmacao, Continuacao }
 
 // Spotify fechado: (null, null, false, false). Aberto e pausado: (null, null, false, true).
 public sealed record InfoMusica(string? Artista, string? Titulo, bool Tocando, bool SpotifyAberto);

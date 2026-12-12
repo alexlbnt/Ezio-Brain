@@ -9,7 +9,7 @@ namespace EzioHost.Voz;
 /// offline em pt-BR. O ditado das anotações exige o "Reconhecimento de fala online" ligado
 /// em Configurações > Privacidade e segurança > Fala.
 /// </summary>
-public sealed class Ouvido
+public sealed class Ouvido : IEscuta
 {
     private const uint HRESULT_PRIVACIDADE_FALA_RECUSADA = 0x80045509;
     private const uint HRESULT_SEM_MICROFONE = 0xC00DABE0;
@@ -113,18 +113,40 @@ public sealed class Ouvido
         try
         {
             await Fala.FalarAsync("Pode ditar.");
+            var resultado = await OuvirLivreAsync(TimeSpan.FromSeconds(8));
+            switch (resultado.Desfecho)
+            {
+                case DesfechoEscuta.Frase: return resultado.Texto;
+                case DesfechoEscuta.Silencio: FalarErro("Não entendi a anotação."); return null;
+                default: FalarErro(resultado.Erro!); return null;
+            }
+        }
+        finally
+        {
+            await RetomarAsync();
+        }
+    }
 
+    /// <summary>
+    /// Ouve uma frase livre (ditado, exige o reconhecimento de fala online). Não pausa os comandos nem fala
+    /// nada: quem chama pausa antes e decide o que dizer. <paramref name="silencioInicial"/> é quanto esperar
+    /// a pessoa começar a falar.
+    /// </summary>
+    public async Task<ResultadoEscuta> OuvirLivreAsync(TimeSpan silencioInicial)
+    {
+        if (_reconhecedor == null) return ResultadoEscuta.Falha("Meu ouvido não está funcionando.");
+        try
+        {
             using var ditado = new SpeechRecognizer(new Language("pt-BR"));
             ditado.Constraints.Add(new SpeechRecognitionTopicConstraint(SpeechRecognitionScenario.Dictation, "ditado"));
-            ditado.Timeouts.InitialSilenceTimeout = TimeSpan.FromSeconds(8);
+            ditado.Timeouts.InitialSilenceTimeout = silencioInicial;
             ditado.Timeouts.EndSilenceTimeout = TimeSpan.FromSeconds(1.5);
 
             var compilacao = await ditado.CompileConstraintsAsync();
             if (compilacao.Status != SpeechRecognitionResultStatus.Success)
             {
                 Console.WriteLine($"[EZIO] Ditado indisponível ({compilacao.Status}).");
-                FalarErro("Não consegui preparar o ditado.");
-                return null;
+                return ResultadoEscuta.Falha("Não consegui preparar o ditado.");
             }
 
             if (_debug) ditado.HypothesisGenerated += (s, e) => Console.WriteLine($"[VOZ] Ditado ouvindo: '{e.Hypothesis.Text}'");
@@ -133,29 +155,26 @@ public sealed class Ouvido
             try { resultado = await ditado.RecognizeAsync(); }
             finally { Avisar(() => AoOuvir?.Invoke(false)); }
             if (_debug) Console.WriteLine($"[VOZ] Ditado: status={resultado.Status} texto='{resultado.Text}'");
-            if (resultado.Status == SpeechRecognitionResultStatus.Success && !string.IsNullOrWhiteSpace(resultado.Text))
-                return resultado.Text;
 
-            FalarErro("Não entendi a anotação.");
-            return null;
+            if (resultado.Status == SpeechRecognitionResultStatus.Success)
+                return string.IsNullOrWhiteSpace(resultado.Text) ? ResultadoEscuta.Silencio : ResultadoEscuta.DeFrase(resultado.Text.Trim());
+            if (resultado.Status == SpeechRecognitionResultStatus.TimeoutExceeded)
+                return ResultadoEscuta.Silencio;
+            if (resultado.Status == SpeechRecognitionResultStatus.NetworkFailure)
+                return ResultadoEscuta.Falha("Estou sem internet para entender o que você diz.");
+            return ResultadoEscuta.Silencio; // áudio ruim, cancelado etc.: tratado como "não ouvi"
         }
         catch (Exception ex) when ((uint)ex.HResult == HRESULT_PRIVACIDADE_FALA_RECUSADA)
         {
             Console.WriteLine($"[EZIO] Ditado bloqueado: {DescreverErro(ex)}");
             if (_debug) Console.WriteLine($"[VOZ] Detalhe: {ex}");
-            FalarErro("Para anotar, ligue o reconhecimento de fala online nas configurações de privacidade do Windows.");
-            return null;
+            return ResultadoEscuta.Falha("Para isso, ligue o reconhecimento de fala online nas configurações de privacidade do Windows.");
         }
         catch (Exception ex)
         {
             Console.WriteLine($"[EZIO] Erro no ditado: {DescreverErro(ex)}");
             if (_debug) Console.WriteLine($"[VOZ] Detalhe: {ex}");
-            FalarErro("Erro no ditado.");
-            return null;
-        }
-        finally
-        {
-            await RetomarAsync();
+            return ResultadoEscuta.Falha("Erro no ditado.");
         }
     }
 

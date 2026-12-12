@@ -68,16 +68,19 @@ var ouvido = new Ouvido();
 // Clima e Anotacoes são compartilhados com o coletor: o cache do clima vale para os dois.
 var clima = new Clima(http, TimeProvider.System);
 var anotacoes = new Anotacoes(caminhoAnotacoes);
+var cerebro = new CerebroComReserva(
+    new CerebroClaude(http, anthropicApiKey, anthropicModelo),
+    new Gemini(http, geminiApiKey, geminiModelo));
+var conversa = new SessaoConversa(cerebro, ouvido, new FalaDoWindows(), TimeProvider.System);
 var executor = new ExecutorComandos(
-    new CerebroComReserva(
-        new CerebroClaude(http, anthropicApiKey, anthropicModelo),
-        new Gemini(http, geminiApiKey, geminiModelo)),
+    cerebro,
     clima,
     anotacoes,
     monitor,
     ouvido,
     estado,
-    rosto);
+    rosto,
+    conversa);
 
 // O microfone capta a voz do próprio Ezio: enquanto ele fala, a escuta de comandos fica pausada.
 Fala.ConfigurarPausaDaEscuta(ouvido.PausarAsync, ouvido.RetomarAsync);
@@ -100,6 +103,15 @@ ouvido.AoReconhecer = (frase, comando) =>
     rosto.AoComando();
 };
 ouvido.AoOuvir = rosto.AoOuvir;
+// No modo conversa, cada frase do Alex aparece na ilha como "Você: ..." antes da resposta.
+conversa.AoOuvirFrase = frase =>
+{
+    estado.UltimaInteracaoVoz = DateTime.Now;
+    barramento.Publicar(new EventoComando(frase, "conversa"));
+    rosto.AoComando();
+};
+conversa.AoPensar = rosto.AoPensar;
+conversa.AoErro = rosto.AoErro;
 ouvido.AoErro = rosto.AoErro;
 
 // Dormir é decidido por tempo, não por evento: um timer confere o rosto a cada 30 s.

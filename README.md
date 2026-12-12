@@ -31,6 +31,14 @@ dotnet user-secrets set "Anthropic:ApiKey" "<sua-chave>"
 # Opcional: outro modelo do Claude (padrão: claude-haiku-5-5)
 dotnet user-secrets set "Anthropic:Model" "<modelo>"
 
+# Voz neural do Azure Speech (recomendado). Sem ela, o Ezio fala com a voz do Windows.
+dotnet user-secrets set "Azure:SpeechKey" "<chave>"
+dotnet user-secrets set "Azure:SpeechRegion" "<região>"      # ex.: brazilsouth
+
+# Opcional: outra voz pt-BR e outra velocidade (padrão: pt-BR-AntonioNeural, +10%)
+dotnet user-secrets set "Azure:Voz" "pt-BR-FranciscaNeural"
+dotnet user-secrets set "Azure:Velocidade" "+20%"
+
 # Chave do Gemini (reserva: usado quando o Claude não está configurado ou falha)
 dotnet user-secrets set "Gemini:ApiKey" "<sua-chave>"
 
@@ -48,7 +56,8 @@ No dia a dia, quem sobe o Ezio é a ilha (veja abaixo). Para desenvolver o núcl
 dotnet run --project src/EzioHost
 ```
 
-Também valem as variáveis de ambiente `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` e `EZIO_API_TOKEN`.
+Também valem as variáveis de ambiente `ANTHROPIC_API_KEY`, `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION`, `GEMINI_API_KEY` e `EZIO_API_TOKEN`.
+Se o Azure falhar (sem internet, chave errada, limite), o Ezio fala com a voz do Windows e tenta o Azure de novo após 2 minutos.
 Sem nenhuma das chaves de IA, os comandos rápidos (música, volume, apps) continuam funcionando; só as respostas faladas ficam indisponíveis.
 Para o ditado das anotações, ligue **Reconhecimento de fala online** em Configurações > Privacidade e segurança > Fala.
 Para ver o que o reconhecedor capta, rode com `EZIO_DEBUG_VOZ=1`.
@@ -125,7 +134,9 @@ Ezio-Brain/
 │           ├── SessaoConversa.cs   # Modo conversa: ciclo ouvir → pensar → falar e despedida
 │           ├── SeparadorFrases.cs  # Divide a resposta em streaming em frases para falar logo
 │           ├── ExecutorComandos.cs # O que cada comando faz
-│           └── Fala.cs             # Síntese de voz
+│           ├── Fala.cs             # Fala do Ezio: pausa a escuta, avisa a ilha e toca o áudio
+│           ├── VozEzio.cs          # Azure com a voz do Windows de reserva; prepara a próxima frase
+│           └── Sintetizadores.cs   # Azure Speech, voz do Windows (SAPI) e reprodução do WAV
 └── tests/
     └── EzioHost.Testes/            # Testes xUnit (dotnet test)
 ```
@@ -136,4 +147,4 @@ Ezio-Brain/
 
 - **Linguagens:** C#, C++ (Arduino)
 - **Hardware:** ESP8266, SH1106 OLED, NeoPixel
-- **APIs:** Claude (Anthropic), Google Gemini AI, Open-Meteo, Windows Speech (WinRT), Windows Native APIs
+- **APIs:** Claude (Anthropic), Azure AI Speech, Google Gemini AI, Open-Meteo, Windows Speech (WinRT), Windows Native APIs

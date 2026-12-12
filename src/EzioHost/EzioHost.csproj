@@ -12,6 +12,7 @@
     <PackageReference Include="System.Diagnostics.PerformanceCounter" Version="11.0.1" />
     <PackageReference Include="System.Net.Http.Json" Version="11.0.1" />
     <PackageReference Include="System.Speech" Version="11.0.1" />
+    <PackageReference Include="System.Windows.Extensions" Version="11.0.1" />
   </ItemGroup>
 
   <ItemGroup>

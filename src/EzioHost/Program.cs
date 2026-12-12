@@ -41,6 +41,16 @@ string geminiModelo = builder.Configuration["Gemini:Model"] ?? "gemini-3.5-flash
 if (string.IsNullOrWhiteSpace(geminiApiKey))
     Console.WriteLine("[EZIO] AVISO: chave do Gemini (reserva) não configurada. Rode: dotnet user-secrets set \"Gemini:ApiKey\" \"<sua-chave>\"");
 
+// Voz neural do Azure Speech; sem chave e região, o Ezio fala com a voz do Windows.
+//   dotnet user-secrets set "Azure:SpeechKey" "<chave>"        (ou AZURE_SPEECH_KEY)
+//   dotnet user-secrets set "Azure:SpeechRegion" "<região>"    (ex.: brazilsouth; ou AZURE_SPEECH_REGION)
+//   dotnet user-secrets set "Azure:Voz" "pt-BR-FranciscaNeural" (opcional; padrão: pt-BR-AntonioNeural)
+//   dotnet user-secrets set "Azure:Velocidade" "+20%"          (opcional; padrão: +10%)
+string? azureChave = builder.Configuration["Azure:SpeechKey"] ?? Environment.GetEnvironmentVariable("AZURE_SPEECH_KEY");
+string? azureRegiao = builder.Configuration["Azure:SpeechRegion"] ?? Environment.GetEnvironmentVariable("AZURE_SPEECH_REGION");
+if (string.IsNullOrWhiteSpace(azureChave) || string.IsNullOrWhiteSpace(azureRegiao))
+    Console.WriteLine("[EZIO] AVISO: voz do Azure não configurada; usando a voz do Windows. Rode: dotnet user-secrets set \"Azure:SpeechKey\" \"<chave>\" e \"Azure:SpeechRegion\" \"<região>\"");
+
 // Token que o relógio (ESP8266) envia no header X-Ezio-Token. Sem token configurado a API
 // continua aberta (compatível com o firmware atual), mas com aviso no console.
 //   dotnet user-secrets set "Ezio:ApiToken" "<um-segredo-qualquer>"
@@ -71,7 +81,7 @@ var anotacoes = new Anotacoes(caminhoAnotacoes);
 var cerebro = new CerebroComReserva(
     new CerebroClaude(http, anthropicApiKey, anthropicModelo),
     new Gemini(http, geminiApiKey, geminiModelo));
-var conversa = new SessaoConversa(cerebro, ouvido, new FalaDoWindows(), TimeProvider.System);
+var conversa = new SessaoConversa(cerebro, ouvido, new FalaDoEzio(), TimeProvider.System);
 var executor = new ExecutorComandos(
     cerebro,
     clima,
@@ -81,6 +91,12 @@ var executor = new ExecutorComandos(
     estado,
     rosto,
     conversa);
+
+ISintetizador? vozAzure = string.IsNullOrWhiteSpace(azureChave) || string.IsNullOrWhiteSpace(azureRegiao)
+    ? null
+    : new SintetizadorAzure(http, azureChave, azureRegiao, builder.Configuration["Azure:Voz"], builder.Configuration["Azure:Velocidade"]);
+Fala.ConfigurarVoz(new VozEzio(vozAzure, new SintetizadorWindows(), TimeProvider.System));
+if (vozAzure != null) Console.WriteLine($"[EZIO] Voz: {vozAzure.Nome}.");
 
 // O microfone capta a voz do próprio Ezio: enquanto ele fala, a escuta de comandos fica pausada.
 Fala.ConfigurarPausaDaEscuta(ouvido.PausarAsync, ouvido.RetomarAsync);

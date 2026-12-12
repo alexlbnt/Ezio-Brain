@@ -27,7 +27,9 @@ public class SessaoConversaTestes
     private sealed class FalanteFalso : IFalante
     {
         public readonly List<(string Texto, TipoFala Tipo)> Falas = [];
+        public readonly List<string> Preparadas = [];
         public Task FalarAsync(string texto, TipoFala tipo) { lock (Falas) Falas.Add((texto, tipo)); return Task.CompletedTask; }
+        public void Preparar(string texto) { lock (Preparadas) Preparadas.Add(texto); }
     }
 
     /// <summary>Responde cada turno com os trechos da vez; guarda o histórico recebido.</summary>
@@ -75,6 +77,7 @@ public class SessaoConversaTestes
             ],
             falante.Falas);
         Assert.Equal(["que calor hoje", "tchau Ezio"], ouvidas);
+        Assert.Equal(["Trinta e dois graus em Goiânia, Alex.", "Beba água."], falante.Preparadas);
         Assert.Equal((1, 1), (escuta.Pausas, escuta.Retomadas));
         Assert.All(escuta.Esperas, e => Assert.Equal(SessaoConversa.EsperaPorFala, e));
         Assert.False(sessao.Ativa);

@@ -16,11 +16,15 @@ public interface IFalante
 {
     /// <summary>Fala e só retorna quando terminar.</summary>
     Task FalarAsync(string texto, TipoFala tipo);
+
+    /// <summary>Adianta a geração do áudio de uma frase que vem logo depois.</summary>
+    void Preparar(string texto) { }
 }
 
-public sealed class FalaDoWindows : IFalante
+public sealed class FalaDoEzio : IFalante
 {
     public Task FalarAsync(string texto, TipoFala tipo) => Fala.FalarAsync(texto, tipo);
+    public void Preparar(string texto) => Fala.Preparar(texto);
 }
 
 public enum DesfechoEscuta { Frase, Silencio, Erro }

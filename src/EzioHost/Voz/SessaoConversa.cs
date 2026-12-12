@@ -123,15 +123,22 @@ public sealed class SessaoConversa
             }
         });
 
+        // O áudio de cada frase já começa a ser gerado enquanto a anterior é falada.
+        void Enfileirar(string frase)
+        {
+            _falante.Preparar(frase);
+            frases.Writer.TryWrite(frase);
+        }
+
         RespostaCerebro resposta;
         try
         {
             resposta = await _cerebro.ConversarAsync(historico, contexto, trecho =>
             {
-                foreach (var f in separador.Acrescentar(trecho)) frases.Writer.TryWrite(f);
+                foreach (var f in separador.Acrescentar(trecho)) Enfileirar(f);
             });
             // Numa falha no meio do caminho, a frase pela metade fica sem ser dita.
-            if (!resposta.Falhou && separador.Finalizar() is { } resto) frases.Writer.TryWrite(resto);
+            if (!resposta.Falhou && separador.Finalizar() is { } resto) Enfileirar(resto);
         }
         finally
         {

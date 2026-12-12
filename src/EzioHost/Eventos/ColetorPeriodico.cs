@@ -57,6 +57,7 @@ public sealed class ColetorPeriodico
 
     private void Volta()
     {
+        _monitor.Amostrar(); // único amostrador: /api/status e o executor leem o valor guardado
         _barramento.Publicar(new EventoTelemetria(_monitor.CpuPercentual(), _monitor.RamLivreMb()));
 
         var musica = Spotify.Atual();

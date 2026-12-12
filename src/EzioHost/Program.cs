@@ -1,5 +1,6 @@
 using EzioHost;
 using EzioHost.Api;
+using EzioHost.Eventos;
 using EzioHost.Servicos;
 using EzioHost.Sistema;
 using EzioHost.Voz;
@@ -47,6 +48,9 @@ string caminhoAnotacoes = Path.Combine(Environment.GetFolderPath(Environment.Spe
 // Um HttpClient só, reaproveitado (criar um por chamada esgota sockets com o tempo).
 var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
 
+// Barramento criado antes da voz para que as publicações dos próximos passos recebam a mesma instância.
+var barramento = new BarramentoEventos(TimeProvider.System);
+
 var estado = new EstadoEzio();
 var monitor = new MonitorSistema();
 var ouvido = new Ouvido();
@@ -62,6 +66,8 @@ var executor = new ExecutorComandos(
 Fala.ConfigurarPausaDaEscuta(ouvido.PausarAsync, ouvido.RetomarAsync);
 _ = ouvido.IniciarAsync(executor.ExecutarAsync);
 
+app.UseWebSockets();
 app.MapRelogioApi(apiToken, monitor, estado);
+app.MapEventos(apiToken, barramento);
 
 app.Run();

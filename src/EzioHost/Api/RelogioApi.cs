@@ -30,7 +30,7 @@ public static class RelogioApi
         api.MapPost("/playpause", () => { WindowsNativo.TocarPausar(); return Results.Ok(); });
     }
 
-    private static bool TokenValido(string? esperado, string? recebido)
+    internal static bool TokenValido(string? esperado, string? recebido)
     {
         if (string.IsNullOrWhiteSpace(esperado)) return true;
         return recebido != null && CryptographicOperations.FixedTimeEquals(

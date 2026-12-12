@@ -21,7 +21,7 @@ O Ezio é um assistente pessoal inteligente que integra software desktop e hardw
 
 ## ⚙️ Configuração
 
-Requisitos: Windows 10/11 e .NET 8 SDK.
+Requisitos: Windows 10/11 e .NET 10 SDK.
 
 ```powershell
 # Chave do Gemini (obrigatória para as respostas da IA)

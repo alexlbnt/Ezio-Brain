@@ -1,0 +1,121 @@
+using System.Diagnostics;
+using Ezio.Contratos;
+using EzioHost.Eventos;
+using EzioHost.Servicos;
+using EzioHost.Sistema;
+using static EzioHost.Voz.Fala;
+
+namespace EzioHost.Voz;
+
+/// <summary>Executa o comando interno reconhecido pelo <see cref="Ouvido"/>.</summary>
+public sealed class ExecutorComandos
+{
+    private readonly Gemini _gemini;
+    private readonly Clima _clima;
+    private readonly Anotacoes _anotacoes;
+    private readonly MonitorSistema _monitor;
+    private readonly Ouvido _ouvido;
+    private readonly EstadoEzio _estado;
+    private readonly ControleRosto _rosto;
+
+    public ExecutorComandos(Gemini gemini, Clima clima, Anotacoes anotacoes, MonitorSistema monitor, Ouvido ouvido, EstadoEzio estado, ControleRosto rosto)
+    {
+        _gemini = gemini;
+        _clima = clima;
+        _anotacoes = anotacoes;
+        _monitor = monitor;
+        _ouvido = ouvido;
+        _estado = estado;
+        _rosto = rosto;
+    }
+
+    public async Task ExecutarAsync(string comando)
+    {
+        _estado.UltimaInteracaoVoz = DateTime.Now;
+
+        switch (comando)
+        {
+            case "acordar":
+            {
+                var agora = DateTime.Now;
+                var cpu = _monitor.CpuPercentual();
+                _rosto.AoPensar();
+                string dadosClima = await _clima.TemperaturaGoianiaAsync();
+
+                string prompt = $@"
+                O Alex acordou o sistema às {agora:HH:mm}.
+                Status: CPU {cpu}%. Clima Goiânia: {dadosClima}.
+                Instrução: Aja como JARVIS. Seja fluido, natural e levemente sarcástico.
+              ";
+
+                await ResponderGeminiAsync(prompt);
+                break;
+            }
+            case "clima":
+            {
+                _rosto.AoPensar();
+                string dadosClima = await _clima.TemperaturaGoianiaAsync();
+                await ResponderGeminiAsync($"O usuário quer saber do tempo (Goiânia: {dadosClima}). Fale de forma descontraída.");
+                break;
+            }
+            case "ler_clipboard":
+            {
+                string conteudo = AreaTransferencia.LerTexto();
+                if (string.IsNullOrWhiteSpace(conteudo)) { Responder("Nada copiado."); break; }
+                if (conteudo.Length > 2000) conteudo = conteudo.Substring(0, 2000);
+                await ResponderGeminiAsync($"Resuma este texto de forma coloquial e fluida em Português: '{conteudo}'");
+                break;
+            }
+            case "anotar":
+                // Roda fora do evento do reconhecedor, porque o ditado precisa parar a sessão de comandos.
+                _ = Task.Run(AnotarAsync);
+                break;
+            case "ler_notas":
+            {
+                string notas = _anotacoes.Ler();
+                if (string.IsNullOrWhiteSpace(notas)) Responder("Vazio.");
+                else await ResponderGeminiAsync($"Leia essas notas de forma natural, como uma conversa: '{notas}'");
+                break;
+            }
+            case "limpar_notas": _anotacoes.Limpar(); Responder("Limpo."); break;
+            case "status":
+            {
+                var cpu = _monitor.CpuPercentual();
+                await ResponderGeminiAsync($"CPU {cpu}%. Dê um status report rápido e fluido.");
+                break;
+            }
+            case "bloquear": Responder("Iniciando bloqueio."); WindowsNativo.BloquearTela(); break;
+            case "quem_sou": await ResponderGeminiAsync("Quem é você? Responda curto e natural."); break;
+
+            // RÁPIDOS
+            case "volume_mais": WindowsNativo.AumentarVolume(); break;
+            case "volume_menos": WindowsNativo.DiminuirVolume(); break;
+            case "proxima": WindowsNativo.ProximaMusica(); break;
+            case "play_pause": WindowsNativo.TocarPausar(); break;
+            case "mudo": WindowsNativo.Mudo(); break;
+            case "abrir_chrome": Responder("Chrome."); Process.Start("explorer", "chrome.exe"); break;
+            case "abrir_spotify": Responder("Spotify."); Process.Start("explorer", "spotify.exe"); break;
+            case "abrir_code": Responder("VS Code."); try { Process.Start("explorer", "code"); } catch { } break;
+            case "abrir_calculadora": Process.Start("calc.exe"); break;
+        }
+    }
+
+    // Pensando enquanto o Gemini responde; a resposta é falada como Resposta, e um erro com cara de bravo.
+    private async Task ResponderGeminiAsync(string prompt)
+    {
+        _rosto.AoPensar();
+        var resposta = await _gemini.PerguntarAsync(prompt);
+        if (resposta.Falhou) _rosto.AoErro();
+        Responder(resposta.Texto, TipoFala.Resposta);
+    }
+
+    private async Task AnotarAsync()
+    {
+        string? texto = await _ouvido.DitarAsync();
+        if (texto == null) return; // o Ouvido já avisou o motivo
+
+        _anotacoes.Adicionar(texto);
+        Console.WriteLine($"[EZIO] Anotado: '{texto}'");
+        Responder("Anotado.");
+    }
+}

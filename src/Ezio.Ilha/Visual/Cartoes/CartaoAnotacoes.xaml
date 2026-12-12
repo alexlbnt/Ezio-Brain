@@ -1,0 +1,15 @@
+<UserControl x:Class="Ezio.Ilha.Visual.Cartoes.CartaoAnotacoes"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <ItemsControl ItemsSource="{Binding Dados.Anotacoes}" Focusable="False">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <TextBlock Text="{Binding StringFormat='• {0}'}" TextTrimming="CharacterEllipsis" />
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Style="{StaticResource Apagado}" Text="Sem anotações" VerticalAlignment="Center"
+                   Visibility="{Binding Dados.Anotacoes, Converter={StaticResource VisivelSeTem}, ConverterParameter=vazio, FallbackValue=Visible}" />
+    </Grid>
+</UserControl>

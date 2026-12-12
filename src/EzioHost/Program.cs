@@ -1,0 +1,110 @@
+using Ezio.Contratos;
+using EzioHost;
+using EzioHost.Api;
+using EzioHost.Eventos;
+using EzioHost.Servicos;
+using EzioHost.Sistema;
+using EzioHost.Voz;
+
+// A ilha inicia o núcleo a partir de outra pasta; a raiz de conteúdo fixa na do executável
+// mantém os appsettings*.json sendo encontrados independente do diretório de trabalho.
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    ContentRootPath = AppContext.BaseDirectory
+});
+// User-secrets em qualquer ambiente: é um app pessoal que roda local (inclusive com --no-launch-profile).
+builder.Configuration.AddUserSecrets(typeof(Program).Assembly, optional: true);
+var app = builder.Build();
+
+app.Urls.Add("http://0.0.0.0:5000");
+
+// ====================================================================================
+//                          CONFIGURAÇÃO
+// ====================================================================================
+
+// A chave NUNCA fica no código. Ordem de leitura: user-secrets / appsettings ("Gemini:ApiKey"),
+// variável de ambiente Gemini__ApiKey ou GEMINI_API_KEY.
+//   dotnet user-secrets set "Gemini:ApiKey" "<sua-chave>"
+string? geminiApiKey = builder.Configuration["Gemini:ApiKey"] ?? Environment.GetEnvironmentVariable("GEMINI_API_KEY");
+// O gemini-2.5-flash não está mais disponível para chaves novas. Para trocar: user-secrets "Gemini:Model".
+string geminiModelo = builder.Configuration["Gemini:Model"] ?? "gemini-3.5-flash-lite";
+
+if (string.IsNullOrWhiteSpace(geminiApiKey))
+    Console.WriteLine("[EZIO] AVISO: chave do Gemini não configurada. Rode: dotnet user-secrets set \"Gemini:ApiKey\" \"<sua-chave>\"");
+
+// Token que o relógio (ESP8266) envia no header X-Ezio-Token. Sem token configurado a API
+// continua aberta (compatível com o firmware atual), mas com aviso no console.
+//   dotnet user-secrets set "Ezio:ApiToken" "<um-segredo-qualquer>"
+string? apiToken = builder.Configuration["Ezio:ApiToken"] ?? Environment.GetEnvironmentVariable("EZIO_API_TOKEN");
+if (string.IsNullOrWhiteSpace(apiToken))
+    Console.WriteLine("[EZIO] AVISO: API sem token; qualquer aparelho da rede pode usá-la. Rode: dotnet user-secrets set \"Ezio:ApiToken\" \"<segredo>\"");
+
+string caminhoAnotacoes = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "ezio_memoria.txt");
+
+// ====================================================================================
+//                          MONTAGEM
+// ====================================================================================
+
+// Um HttpClient só, reaproveitado (criar um por chamada esgota sockets com o tempo).
+var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+
+// Barramento criado antes da voz para que as publicações dos próximos passos recebam a mesma instância.
+var barramento = new BarramentoEventos(TimeProvider.System);
+
+var rosto = new ControleRosto(barramento, TimeProvider.System);
+
+var estado = new EstadoEzio();
+var monitor = new MonitorSistema();
+var ouvido = new Ouvido();
+// Clima e Anotacoes são compartilhados com o coletor: o cache do clima vale para os dois.
+var clima = new Clima(http, TimeProvider.System);
+var anotacoes = new Anotacoes(caminhoAnotacoes);
+var executor = new ExecutorComandos(
+    new Gemini(http, geminiApiKey, geminiModelo),
+    clima,
+    anotacoes,
+    monitor,
+    ouvido,
+    estado,
+    rosto);
+
+// O microfone capta a voz do próprio Ezio: enquanto ele fala, a escuta de comandos fica pausada.
+Fala.ConfigurarPausaDaEscuta(ouvido.PausarAsync, ouvido.RetomarAsync);
+
+// Publicação da voz: rosto, comandos reconhecidos e falas seguem para quem assina /eventos.
+Fala.ConfigurarEventos(
+    aoComecar: (texto, tipo) =>
+    {
+        rosto.AoFalar();
+        barramento.Publicar(new EventoFala(texto, tipo));
+    },
+    aoTerminar: () =>
+    {
+        barramento.Publicar(new EventoFalaFim());
+        rosto.AoFimDaFala();
+    });
+ouvido.AoReconhecer = (frase, comando) =>
+{
+    barramento.Publicar(new EventoComando(frase, comando));
+    rosto.AoComando();
+};
+ouvido.AoOuvir = rosto.AoOuvir;
+ouvido.AoErro = rosto.AoErro;
+
+// Dormir é decidido por tempo, não por evento: um timer confere o rosto a cada 30 s.
+var parada = app.Lifetime.ApplicationStopping;
+_ = Task.Run(async () =>
+{
+    using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+    try { while (await timer.WaitForNextTickAsync(parada)) rosto.Verificar(); }
+    catch (OperationCanceledException) { }
+});
+_ = Task.Run(() => new ColetorPeriodico(barramento, monitor, clima, anotacoes, TimeProvider.System).RodarAsync(parada));
+_ = ouvido.IniciarAsync(executor.ExecutarAsync);
+
+app.UseWebSockets();
+app.MapRelogioApi(apiToken, monitor, estado);
+app.MapEventos(apiToken, barramento);
+
+app.Run();

@@ -1,0 +1,15 @@
+<UserControl x:Class="Ezio.Ilha.Visual.Cartoes.CartaoMeuPc"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel VerticalAlignment="Center">
+        <TextBlock>
+            <Run Text="CPU " /><Run Text="{Binding Dados.CpuPercentual, Mode=OneWay, FallbackValue='—'}" /><Run Text="%" />
+        </TextBlock>
+        <ProgressBar Style="{StaticResource Medidor}" Value="{Binding Dados.CpuPercentual, Mode=OneWay, FallbackValue=0}" />
+        <TextBlock Margin="0,8,0,0">
+            <Run Text="RAM livre " /><Run Text="{Binding Dados.RamLivreMb, Mode=OneWay, Converter={StaticResource RamLivre}, FallbackValue='—'}" />
+        </TextBlock>
+        <ProgressBar Style="{StaticResource Medidor}"
+                     Value="{Binding Dados.RamLivreMb, Mode=OneWay, Converter={StaticResource PercentualDeRamLivre}, FallbackValue=0}" />
+    </StackPanel>
+</UserControl>

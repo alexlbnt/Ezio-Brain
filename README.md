@@ -32,13 +32,44 @@ dotnet user-secrets set "Gemini:Model" "<modelo>"
 
 # Recomendado: token da API do relógio
 dotnet user-secrets set "Ezio:ApiToken" "<um-segredo>"
+```
 
-dotnet run
+Os comandos `dotnet user-secrets` rodam dentro de `src/EzioHost` (a ilha usa o mesmo `UserSecretsId` e lê o mesmo token).
+No dia a dia, quem sobe o Ezio é a ilha (veja abaixo). Para desenvolver o núcleo com o console à vista:
+
+```powershell
+dotnet run --project src/EzioHost
 ```
 
 Também valem as variáveis de ambiente `GEMINI_API_KEY` e `EZIO_API_TOKEN`.
 Para o ditado das anotações, ligue **Reconhecimento de fala online** em Configurações > Privacidade e segurança > Fala.
 Para ver o que o reconhecedor capta, rode com `EZIO_DEBUG_VOZ=1`.
+
+## 🏝️ Ilha
+
+A ilha é a janela flutuante no topo da tela (os olhos do Ezio e os cartões). Ela também cuida do núcleo.
+
+**Publicar e rodar:**
+
+```powershell
+.\publicar.ps1
+.\publish\Ezio.Ilha.exe
+```
+
+O `publicar.ps1` publica o núcleo e a ilha juntos na pasta `publish\` (ignorada pelo git), usando o .NET 10 já instalado.
+Ao abrir, a ilha verifica se o núcleo está no ar; se não estiver, inicia o `EzioHost.exe` da mesma pasta, sem janela.
+Se esse núcleo cair, ela o reinicia (no máximo 3 vezes por minuto; depois desiste e os olhos ficam cinza).
+Um núcleo aberto por `dotnet run` é usado como está e nunca é derrubado pela ilha.
+Só roda uma ilha por vez: abrir de novo não faz nada.
+
+**Bandeja** (ícone ao lado do relógio do Windows, botão direito):
+- **Mostrar/esconder a ilha**: a voz continua funcionando com ela escondida. Ao abrir, ela sempre aparece.
+- **Abrir ao iniciar o Windows**: liga/desliga o valor `EzioIlha` em `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, apontando para o `Ezio.Ilha.exe` em uso.
+- **Sair**: fecha a ilha e o núcleo que ela iniciou.
+
+Com um app em tela cheia (vídeo em F11, jogo, apresentação) a ilha some sozinha e volta ao sair.
+
+**Logs:** `%LOCALAPPDATA%\Ezio\logs\`, um arquivo por dia: `nucleo-AAAA-MM-DD.log` (o que o núcleo iniciado pela ilha escreveria no console) e `ilha-AAAA-MM-DD.log` (início e quedas do núcleo, erros da ilha).
 
 ## 🔌 API (porta 5000)
 
@@ -46,36 +77,48 @@ Para ver o que o reconhecedor capta, rode com `EZIO_DEBUG_VOZ=1`.
 |--------|------------------|---------------------------------------------|
 | GET    | `/api/status`    | CPU, RAM livre, hora, interação e música    |
 | POST   | `/api/next`      | Próxima música                              |
+| POST   | `/api/anterior`  | Música anterior                             |
 | POST   | `/api/playpause` | Tocar / pausar                              |
+| WS     | `/eventos`       | Canal de eventos em tempo real (JSON)       |
 
 Com `Ezio:ApiToken` configurado, toda chamada precisa do header `X-Ezio-Token: <segredo>`; sem ele, a resposta é `401`.
-Sem token configurado a API fica aberta para a rede local (um aviso aparece no console).
+Sem token configurado a API fica aberta para a rede local (um aviso aparece no console ou no log do núcleo).
+
+O `/eventos` segue a mesma regra do token (`X-Ezio-Token` quando configurado); sem token, só aceita conexões de loopback. Requisições com header `Origin` (navegadores) são recusadas.
 
 ## 🗂️ Estrutura do projeto
 
 ```
 Ezio-Brain/
-├── Program.cs                  # Lê a configuração e monta as peças
-├── EstadoEzio.cs               # Última interação por voz (lida pelo /api/status)
-├── Api/
-│   └── RelogioApi.cs           # Endpoints do relógio e filtro do token
-├── Servicos/
-│   ├── Gemini.cs               # Chamadas ao Gemini
-│   ├── Clima.cs                # Temperatura de Goiânia (Open-Meteo)
-│   └── Anotacoes.cs            # Arquivo de anotações (ezio_memoria.txt)
-├── Sistema/
-│   ├── WindowsNativo.cs        # Bloqueio de tela e teclas de mídia/volume
-│   ├── MonitorSistema.cs       # CPU e RAM
-│   ├── Spotify.cs              # Música atual pelo título da janela
-│   └── AreaTransferencia.cs    # Texto copiado
-└── Voz/
-    ├── FrasesVoz.cs            # Frases aceitas → comando interno
-    ├── Ouvido.cs               # Escuta contínua, vigia de travamento e ditado
-    ├── ExecutorComandos.cs     # O que cada comando faz
-    └── Fala.cs                 # Síntese de voz
+├── EzioHost.sln
+├── publicar.ps1                    # Publica núcleo e ilha em publish/
+├── src/
+│   ├── Ezio.Contratos/             # Eventos trocados entre o núcleo e a ilha
+│   ├── Ezio.Ilha/                  # Janela flutuante (WPF), bandeja e ciclo de vida do núcleo
+│   └── EzioHost/
+│       ├── Program.cs              # Lê a configuração e monta as peças
+│       ├── EstadoEzio.cs           # Última interação por voz (lida pelo /api/status)
+│       ├── Api/
+│       │   └── RelogioApi.cs       # Endpoints do relógio e filtro do token
+│       ├── Servicos/
+│       │   ├── Gemini.cs           # Chamadas ao Gemini
+│       │   ├── Clima.cs            # Temperatura de Goiânia (Open-Meteo)
+│       │   └── Anotacoes.cs        # Arquivo de anotações (ezio_memoria.txt)
+│       ├── Sistema/
+│       │   ├── WindowsNativo.cs    # Bloqueio de tela e teclas de mídia/volume
+│       │   ├── MonitorSistema.cs   # CPU e RAM
+│       │   ├── Spotify.cs          # Música atual pelo título da janela
+│       │   └── AreaTransferencia.cs # Texto copiado
+│       └── Voz/
+│           ├── FrasesVoz.cs        # Frases aceitas → comando interno
+│           ├── Ouvido.cs           # Escuta contínua, vigia de travamento e ditado
+│           ├── ExecutorComandos.cs # O que cada comando faz
+│           └── Fala.cs             # Síntese de voz
+└── tests/
+    └── EzioHost.Testes/            # Testes xUnit (dotnet test)
 ```
 
-**Para adicionar um comando de voz:** inclua a frase em `Voz/FrasesVoz.cs` e trate o comando interno no `switch` de `Voz/ExecutorComandos.cs`.
+**Para adicionar um comando de voz:** inclua a frase em `src/EzioHost/Voz/FrasesVoz.cs` e trate o comando interno no `switch` de `src/EzioHost/Voz/ExecutorComandos.cs`.
 
 ## 🛠️ Tecnologias Utilizadas
 

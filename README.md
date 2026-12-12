@@ -5,7 +5,7 @@ O Ezio é um assistente pessoal inteligente que integra software desktop e hardw
 ## 🚀 Funcionalidades
 
 ### 🖥️ Desktop (C#)
-- **IA Generativa:** Usa o Google Gemini para respostas inteligentes e sarcásticas.
+- **IA Generativa:** Usa o Claude (Anthropic, modelo Haiku) para respostas inteligentes e sarcásticas, com o Google Gemini de reserva.
 - **Comandos de Voz:** Reconhecimento de fala do Windows (offline, pt-BR) para mídia, abertura de apps e automação.
 - **Anotações por voz:** Ditado salvo em `ezio_memoria.txt` na Área de Trabalho.
 - **Leitura Inteligente:** Lê e resume textos copiados para a área de transferência.
@@ -24,7 +24,13 @@ O Ezio é um assistente pessoal inteligente que integra software desktop e hardw
 Requisitos: Windows 10/11 e .NET 10 SDK.
 
 ```powershell
-# Chave do Gemini (obrigatória para as respostas da IA)
+# Chave do Claude (cérebro principal), criada no Console da Anthropic (platform.claude.com)
+dotnet user-secrets set "Anthropic:ApiKey" "<sua-chave>"
+
+# Opcional: outro modelo do Claude (padrão: claude-haiku-5-5)
+dotnet user-secrets set "Anthropic:Model" "<modelo>"
+
+# Chave do Gemini (reserva: usado quando o Claude não está configurado ou falha)
 dotnet user-secrets set "Gemini:ApiKey" "<sua-chave>"
 
 # Opcional: outro modelo (padrão: gemini-3.5-flash-lite)
@@ -41,7 +47,8 @@ No dia a dia, quem sobe o Ezio é a ilha (veja abaixo). Para desenvolver o núcl
 dotnet run --project src/EzioHost
 ```
 
-Também valem as variáveis de ambiente `GEMINI_API_KEY` e `EZIO_API_TOKEN`.
+Também valem as variáveis de ambiente `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` e `EZIO_API_TOKEN`.
+Sem nenhuma das chaves de IA, os comandos rápidos (música, volume, apps) continuam funcionando; só as respostas faladas ficam indisponíveis.
 Para o ditado das anotações, ligue **Reconhecimento de fala online** em Configurações > Privacidade e segurança > Fala.
 Para ver o que o reconhecedor capta, rode com `EZIO_DEBUG_VOZ=1`.
 
@@ -101,7 +108,9 @@ Ezio-Brain/
 │       ├── Api/
 │       │   └── RelogioApi.cs       # Endpoints do relógio e filtro do token
 │       ├── Servicos/
-│       │   ├── Gemini.cs           # Chamadas ao Gemini
+│       │   ├── Cerebro.cs          # ICerebro e a troca para a reserva quando o principal falha
+│       │   ├── CerebroClaude.cs    # Claude (cérebro principal)
+│       │   ├── Gemini.cs           # Gemini (reserva)
 │       │   ├── Clima.cs            # Temperatura de Goiânia (Open-Meteo)
 │       │   └── Anotacoes.cs        # Arquivo de anotações (ezio_memoria.txt)
 │       ├── Sistema/
@@ -124,4 +133,4 @@ Ezio-Brain/
 
 - **Linguagens:** C#, C++ (Arduino)
 - **Hardware:** ESP8266, SH1106 OLED, NeoPixel
-- **APIs:** Google Gemini AI, Open-Meteo, Windows Speech (WinRT), Windows Native APIs
+- **APIs:** Claude (Anthropic), Google Gemini AI, Open-Meteo, Windows Speech (WinRT), Windows Native APIs

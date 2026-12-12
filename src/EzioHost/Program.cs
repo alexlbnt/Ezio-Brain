@@ -23,7 +23,15 @@ app.Urls.Add("http://0.0.0.0:5000");
 //                          CONFIGURAÇÃO
 // ====================================================================================
 
-// A chave NUNCA fica no código. Ordem de leitura: user-secrets / appsettings ("Gemini:ApiKey"),
+// Cérebro principal: Claude. As chaves NUNCA ficam no código.
+//   dotnet user-secrets set "Anthropic:ApiKey" "<sua-chave>"   (ou variável ANTHROPIC_API_KEY)
+//   dotnet user-secrets set "Anthropic:Model" "<modelo>"       (opcional; padrão: claude-haiku-5-5)
+string? anthropicApiKey = builder.Configuration["Anthropic:ApiKey"] ?? Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY");
+string? anthropicModelo = builder.Configuration["Anthropic:Model"];
+if (string.IsNullOrWhiteSpace(anthropicApiKey))
+    Console.WriteLine("[EZIO] AVISO: chave do Claude não configurada; usando só o Gemini. Rode: dotnet user-secrets set \"Anthropic:ApiKey\" \"<sua-chave>\"");
+
+// Reserva: Gemini. Ordem de leitura: user-secrets / appsettings ("Gemini:ApiKey"),
 // variável de ambiente Gemini__ApiKey ou GEMINI_API_KEY.
 //   dotnet user-secrets set "Gemini:ApiKey" "<sua-chave>"
 string? geminiApiKey = builder.Configuration["Gemini:ApiKey"] ?? Environment.GetEnvironmentVariable("GEMINI_API_KEY");
@@ -31,7 +39,7 @@ string? geminiApiKey = builder.Configuration["Gemini:ApiKey"] ?? Environment.Get
 string geminiModelo = builder.Configuration["Gemini:Model"] ?? "gemini-3.5-flash-lite";
 
 if (string.IsNullOrWhiteSpace(geminiApiKey))
-    Console.WriteLine("[EZIO] AVISO: chave do Gemini não configurada. Rode: dotnet user-secrets set \"Gemini:ApiKey\" \"<sua-chave>\"");
+    Console.WriteLine("[EZIO] AVISO: chave do Gemini (reserva) não configurada. Rode: dotnet user-secrets set \"Gemini:ApiKey\" \"<sua-chave>\"");
 
 // Token que o relógio (ESP8266) envia no header X-Ezio-Token. Sem token configurado a API
 // continua aberta (compatível com o firmware atual), mas com aviso no console.
@@ -61,7 +69,9 @@ var ouvido = new Ouvido();
 var clima = new Clima(http, TimeProvider.System);
 var anotacoes = new Anotacoes(caminhoAnotacoes);
 var executor = new ExecutorComandos(
-    new Gemini(http, geminiApiKey, geminiModelo),
+    new CerebroComReserva(
+        new CerebroClaude(http, anthropicApiKey, anthropicModelo),
+        new Gemini(http, geminiApiKey, geminiModelo)),
     clima,
     anotacoes,
     monitor,

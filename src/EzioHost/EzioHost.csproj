@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Anthropic" Version="13.20.0" />
     <PackageReference Include="System.Diagnostics.PerformanceCounter" Version="11.0.1" />
     <PackageReference Include="System.Net.Http.Json" Version="11.0.1" />
     <PackageReference Include="System.Speech" Version="11.0.1" />

@@ -4,8 +4,8 @@ using System.Text.Json;
 
 namespace EzioHost.Servicos;
 
-/// <summary>Cliente HTTP do Google Gemini. Devolve sempre um texto pronto para ser falado, marcando se é uma mensagem de falha.</summary>
-public sealed class Gemini
+/// <summary>Cliente HTTP do Google Gemini (cérebro de reserva). Devolve sempre um texto pronto para ser falado, marcando se é uma mensagem de falha.</summary>
+public sealed class Gemini : ICerebro
 {
     private const string PromptSistema =
         "SYSTEM: Você é o Ezio, IA do Alex. Responda em Português do Brasil. Fale de forma FLUIDA, como uma pessoa real, não como um robô. Use frases curtas. Não use asteriscos.";
@@ -23,14 +23,15 @@ public sealed class Gemini
         _url = $"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent";
     }
 
+    public string Nome => "Gemini";
     public bool Configurado => !string.IsNullOrWhiteSpace(_apiKey);
 
-    public async Task<RespostaGemini> PerguntarAsync(string promptDoUsuario)
+    public async Task<RespostaCerebro> PerguntarAsync(string promptDoUsuario)
     {
         if (!Configurado)
         {
             Console.WriteLine("[GEMINI] Chave não configurada.");
-            return new RespostaGemini("Minha chave do Gemini não está configurada.", true);
+            return new RespostaCerebro("Minha chave do Gemini não está configurada.", true);
         }
         try
         {
@@ -56,22 +57,22 @@ public sealed class Gemini
                     if (!string.IsNullOrWhiteSpace(texto))
                     {
                         Console.WriteLine($"[GEMINI] OK ({_modelo}): {texto.Trim()}");
-                        return new RespostaGemini(texto, false);
+                        return new RespostaCerebro(texto, false);
                     }
                 }
                 Console.WriteLine($"[GEMINI] Resposta sem texto (possível bloqueio de conteúdo): {corpo}");
-                return new RespostaGemini("Não consegui formular uma resposta.", true);
+                return new RespostaCerebro("Não consegui formular uma resposta.", true);
             }
 
             Console.WriteLine($"[GEMINI] HTTP {(int)response.StatusCode}: {ExtrairErro(corpo)}");
-            if ((int)response.StatusCode == 429) return new RespostaGemini("Estou processando muita informação. Aguarde.", true);
+            if ((int)response.StatusCode == 429) return new RespostaCerebro("Estou processando muita informação. Aguarde.", true);
             if (corpo.Contains("API_KEY_INVALID") || response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-                return new RespostaGemini("Minha chave do Gemini é inválida.", true);
-            return new RespostaGemini("O Gemini retornou um erro.", true);
+                return new RespostaCerebro("Minha chave do Gemini é inválida.", true);
+            return new RespostaCerebro("O Gemini retornou um erro.", true);
         }
-        catch (TaskCanceledException) { Console.WriteLine("[GEMINI] Tempo esgotado."); return new RespostaGemini("O Gemini demorou demais para responder.", true); }
-        catch (HttpRequestException ex) { Console.WriteLine($"[GEMINI] Falha de rede: {ex.Message}"); return new RespostaGemini("Erro de conexão.", true); }
-        catch (Exception ex) { Console.WriteLine($"[GEMINI] Erro inesperado: {ex.Message}"); return new RespostaGemini("Erro ao falar com o Gemini.", true); }
+        catch (TaskCanceledException) { Console.WriteLine("[GEMINI] Tempo esgotado."); return new RespostaCerebro("O Gemini demorou demais para responder.", true); }
+        catch (HttpRequestException ex) { Console.WriteLine($"[GEMINI] Falha de rede: {ex.Message}"); return new RespostaCerebro("Erro de conexão.", true); }
+        catch (Exception ex) { Console.WriteLine($"[GEMINI] Erro inesperado: {ex.Message}"); return new RespostaCerebro("Erro ao falar com o Gemini.", true); }
     }
 
     private static string ExtrairErro(string corpo)
@@ -84,6 +85,3 @@ public sealed class Gemini
         catch { return corpo; }
     }
 }
-
-/// <summary>Texto para falar; <paramref name="Falhou"/> indica que é uma mensagem de erro, não uma resposta.</summary>
-public sealed record RespostaGemini(string Texto, bool Falhou);

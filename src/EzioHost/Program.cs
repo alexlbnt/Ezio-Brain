@@ -57,10 +57,13 @@ var rosto = new ControleRosto(barramento, TimeProvider.System);
 var estado = new EstadoEzio();
 var monitor = new MonitorSistema();
 var ouvido = new Ouvido();
+// Clima e Anotacoes são compartilhados com o coletor: o cache do clima vale para os dois.
+var clima = new Clima(http, TimeProvider.System);
+var anotacoes = new Anotacoes(caminhoAnotacoes);
 var executor = new ExecutorComandos(
     new Gemini(http, geminiApiKey, geminiModelo),
-    new Clima(http),
-    new Anotacoes(caminhoAnotacoes),
+    clima,
+    anotacoes,
     monitor,
     ouvido,
     estado,
@@ -90,11 +93,14 @@ ouvido.AoOuvir = rosto.AoOuvir;
 ouvido.AoErro = rosto.AoErro;
 
 // Dormir é decidido por tempo, não por evento: um timer confere o rosto a cada 30 s.
+var parada = app.Lifetime.ApplicationStopping;
 _ = Task.Run(async () =>
 {
     using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
-    while (await timer.WaitForNextTickAsync()) rosto.Verificar();
+    try { while (await timer.WaitForNextTickAsync(parada)) rosto.Verificar(); }
+    catch (OperationCanceledException) { }
 });
+_ = Task.Run(() => new ColetorPeriodico(barramento, monitor, clima, anotacoes, TimeProvider.System).RodarAsync(parada));
 _ = ouvido.IniciarAsync(executor.ExecutarAsync);
 
 app.UseWebSockets();

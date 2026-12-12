@@ -27,6 +27,7 @@ public static class RelogioApi
         }));
 
         api.MapPost("/next", () => { WindowsNativo.ProximaMusica(); return Results.Ok(); });
+        api.MapPost("/anterior", () => { WindowsNativo.MusicaAnterior(); return Results.Ok(); });
         api.MapPost("/playpause", () => { WindowsNativo.TocarPausar(); return Results.Ok(); });
     }
 

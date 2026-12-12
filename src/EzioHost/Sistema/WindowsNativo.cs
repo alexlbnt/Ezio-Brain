@@ -12,12 +12,14 @@ public static class WindowsNativo
     private const byte VK_VOLUME_DOWN = 0xAE;
     private const byte VK_VOLUME_UP = 0xAF;
     private const byte VK_MEDIA_NEXT_TRACK = 0xB0;
+    private const byte VK_MEDIA_PREV_TRACK = 0xB1;
     private const byte VK_MEDIA_PLAY_PAUSE = 0xB3;
     private const uint KEYEVENTF_KEYUP = 0x0002;
 
     public static void BloquearTela() => LockWorkStation();
 
     public static void ProximaMusica() => Pressionar(VK_MEDIA_NEXT_TRACK);
+    public static void MusicaAnterior() => Pressionar(VK_MEDIA_PREV_TRACK);
     public static void TocarPausar() => Pressionar(VK_MEDIA_PLAY_PAUSE);
     public static void Mudo() => Pressionar(VK_VOLUME_MUTE);
 

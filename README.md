@@ -46,6 +46,7 @@ Para ver o que o reconhecedor capta, rode com `EZIO_DEBUG_VOZ=1`.
 |--------|------------------|---------------------------------------------|
 | GET    | `/api/status`    | CPU, RAM livre, hora, interação e música    |
 | POST   | `/api/next`      | Próxima música                              |
+| POST   | `/api/anterior`  | Música anterior                             |
 | POST   | `/api/playpause` | Tocar / pausar                              |
 
 Com `Ezio:ApiToken` configurado, toda chamada precisa do header `X-Ezio-Token: <segredo>`; sem ele, a resposta é `401`.

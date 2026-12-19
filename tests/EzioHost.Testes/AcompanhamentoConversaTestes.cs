@@ -50,4 +50,24 @@ public class AcompanhamentoConversaTestes
         var conversa = acompanhamento.AoFalar("Aberto.", TipoFala.Resposta, Agora);
         Assert.Equal("abre o chrome", conversa!.FraseOuvida);
     }
+
+    [Fact]
+    public void Continuacao_acrescenta_a_resposta_e_mantem_a_frase()
+    {
+        var acompanhamento = new AcompanhamentoConversa();
+        acompanhamento.AoComando("como está o tempo");
+        acompanhamento.AoFalar("Calor.", TipoFala.Resposta, Agora);
+
+        var conversa = acompanhamento.AoFalar("Leve um guarda-chuva.", TipoFala.Continuacao, Agora.AddSeconds(2));
+
+        Assert.Equal(new UltimaConversa("como está o tempo", "Calor. Leve um guarda-chuva.", Agora), conversa);
+    }
+
+    [Fact]
+    public void Continuacao_sem_resposta_antes_comeca_uma_conversa()
+    {
+        var conversa = new AcompanhamentoConversa().AoFalar("Oi.", TipoFala.Continuacao, Agora);
+
+        Assert.Equal(new UltimaConversa(null, "Oi.", Agora), conversa);
+    }
 }

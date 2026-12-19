@@ -21,12 +21,14 @@ public partial class JanelaIlha : Window
     private static readonly Duration DuracaoDaTransicao = TimeSpan.FromMilliseconds(200);
 
     private readonly EstadoIlha _estado;
+    private readonly ControleMicrofone _microfone;
     private Size _tamanhoAlvo = new(LarguraFechada, AlturaFechada);
 
-    public JanelaIlha(EstadoIlha estado, ControleMusica musica)
+    public JanelaIlha(EstadoIlha estado, ControleMusica musica, ControleMicrofone microfone)
     {
         InitializeComponent();
         _estado = estado;
+        _microfone = microfone;
         DataContext = estado;
         CartaoMusica.Controle = musica;
 
@@ -113,6 +115,8 @@ public partial class JanelaIlha : Window
             _estado.CartaoAnterior();
         e.Handled = true;
     }
+
+    private void Microfone_Click(object sender, RoutedEventArgs e) => _microfone.Alternar();
 
     private void Ponto_Click(object sender, RoutedEventArgs e)
     {

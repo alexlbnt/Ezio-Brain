@@ -1,9 +1,8 @@
-using System.Speech.Synthesis;
 using Ezio.Contratos;
 
 namespace EzioHost.Voz;
 
-/// <summary>Síntese de voz (SAPI), preferindo a voz masculina "Daniel" em pt-BR.</summary>
+/// <summary>A fala do Ezio: pausa a escuta, avisa o rosto e a ilha, e toca o áudio gerado pela <see cref="VozEzio"/>.</summary>
 public static class Fala
 {
     // Espera após falar antes de voltar a ouvir, para o fim da fala (e o eco) não ser captado.
@@ -13,6 +12,10 @@ public static class Fala
     private static Func<Task>? _depoisDeFalar;
     private static Action<string, TipoFala>? _aoComecar;
     private static Action? _aoTerminar;
+    private static VozEzio _voz = new(null, new SintetizadorWindows(), TimeProvider.System);
+
+    /// <summary>Troca quem gera o áudio (sem isso, só a voz do Windows).</summary>
+    public static void ConfigurarVoz(VozEzio voz) => _voz = voz;
 
     /// <summary>Liga a fala à escuta: o Ezio para de ouvir enquanto fala (ver <see cref="Ouvido.PausarAsync"/>).</summary>
     public static void ConfigurarPausaDaEscuta(Func<Task> antesDeFalar, Func<Task> depoisDeFalar)
@@ -58,25 +61,52 @@ public static class Fala
         catch (Exception ex) { Console.WriteLine($"[VOZ] Falha ao publicar evento de fala: {ex.Message}"); }
     }
 
-    private static Task SintetizarAsync(string texto)
+    // Gera o áudio (Azure ou Windows, ver VozEzio) e toca. Uma falha só é registrada: a escuta precisa voltar.
+    private static async Task SintetizarAsync(string texto)
     {
-        return Task.Run(() =>
+        try
         {
-            try
+            var audio = await _voz.ObterAudioAsync(texto);
+            await ReprodutorAudio.TocarAsync(audio);
+        }
+        catch (Exception ex) { Console.WriteLine($"[VOZ] Falha ao falar: {ex.Message}"); }
+    }
+
+    /// <summary>Começa a gerar o áudio de uma frase que será falada em seguida (modo conversa).</summary>
+    public static void Preparar(string texto) => _voz.Preparar(texto);
+
+    private static readonly Lazy<byte[]> Bipe = new(GerarBipe);
+
+    /// <summary>Toca o som de "estou ouvindo" (dois tons curtos, subindo).</summary>
+    public static async Task BiparAsync()
+    {
+        try { await ReprodutorAudio.TocarAsync(Bipe.Value); }
+        catch (Exception ex) { Console.WriteLine($"[VOZ] Falha ao bipar: {ex.Message}"); }
+    }
+
+    // WAV PCM 16 bits mono 24 kHz, gerado uma vez: 880 Hz e 1320 Hz, com rampa para não estalar.
+    private static byte[] GerarBipe()
+    {
+        const int taxa = 24000;
+        var amostras = new List<short>();
+        foreach (var (freq, ms) in new[] { (880.0, 70), (1320.0, 90) })
+        {
+            int n = taxa * ms / 1000;
+            for (int i = 0; i < n; i++)
             {
-                using var synth = new SpeechSynthesizer();
-                synth.SetOutputToDefaultAudioDevice();
-                synth.Rate = 2; // voz acelerada
-
-                var vozes = synth.GetInstalledVoices().Select(v => v.VoiceInfo).OfType<VoiceInfo>().ToList();
-                var voz = vozes.FirstOrDefault(v => v.Name?.Contains("Daniel") == true)
-                       ?? vozes.FirstOrDefault(v => v.Culture?.Name == "pt-BR" && v.Gender == VoiceGender.Male);
-                if (voz?.Name != null) synth.SelectVoice(voz.Name);
-
-                synth.Speak(texto);
+                double rampa = Math.Min(1, Math.Min(i, n - i) / (taxa * 0.008));
+                amostras.Add((short)(Math.Sin(2 * Math.PI * freq * i / taxa) * rampa * 9000));
             }
-            catch (Exception ex) { Console.WriteLine($"[VOZ] Falha ao falar: {ex.Message}"); }
-        });
+        }
+        using var ms2 = new MemoryStream();
+        using var w = new BinaryWriter(ms2);
+        int dados = amostras.Count * 2;
+        w.Write("RIFF"u8); w.Write(36 + dados); w.Write("WAVE"u8);
+        w.Write("fmt "u8); w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(taxa); w.Write(taxa * 2); w.Write((short)2); w.Write((short)16);
+        w.Write("data"u8); w.Write(dados);
+        foreach (var a in amostras) w.Write(a);
+        w.Flush();
+        return ms2.ToArray();
     }
 
     /// <summary>Fala sem esperar terminar.</summary>

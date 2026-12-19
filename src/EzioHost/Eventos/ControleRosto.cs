@@ -15,6 +15,12 @@ public sealed class ControleRosto
     private Humor _atual = Humor.Normal;
     private Humor _anteriorAoOuvir = Humor.Normal;
     private DateTimeOffset _ultimaInteracao;
+    // Emoção da resposta em curso: aparece enquanto ele fala e fica mais um pouco depois.
+    private Humor? _emocao;
+    private ITimer? _fimDaEmocao;
+
+    /// <summary>Quanto a emoção fica no rosto depois que a fala termina.</summary>
+    public static readonly TimeSpan PermanenciaDaEmocao = TimeSpan.FromSeconds(3);
 
     public ControleRosto(BarramentoEventos barramento, TimeProvider relogio)
     {
@@ -40,7 +46,26 @@ public sealed class ControleRosto
         }
     }
 
-    public void AoPensar() => Definir(Humor.Pensando);
+    public void AoPensar()
+    {
+        lock (_trava)
+        {
+            _emocao = null;
+            Mudar(Humor.Pensando);
+        }
+    }
+
+    /// <summary>A resposta que vem aí tem esta emoção (null: neutra). Se ele já está falando, muda na hora.</summary>
+    public void AoSentir(Humor? emocao)
+    {
+        lock (_trava)
+        {
+            _emocao = emocao;
+            _ultimaInteracao = _relogio.GetUtcNow();
+            if (_atual is Humor.Falando or Humor.Feliz or Humor.Animado or Humor.Surpreso or Humor.Confuso or Humor.Triste)
+                Mudar(emocao ?? Humor.Falando);
+        }
+    }
 
     public void AoErro() => Definir(Humor.Bravo);
 
@@ -49,11 +74,35 @@ public sealed class ControleRosto
     {
         lock (_trava)
         {
-            if (_atual != Humor.Bravo) Mudar(Humor.Falando);
+            _fimDaEmocao?.Dispose();
+            _fimDaEmocao = null;
+            if (_atual != Humor.Bravo) Mudar(_emocao ?? Humor.Falando);
         }
     }
 
-    public void AoFimDaFala() => Definir(Humor.Normal);
+    /// <summary>Sem emoção, volta ao normal; com emoção, ela fica um pouco (e some se nada mais acontecer).</summary>
+    public void AoFimDaFala()
+    {
+        lock (_trava)
+        {
+            if (_emocao is not { } emocao || _atual != emocao)
+            {
+                Mudar(Humor.Normal);
+                return;
+            }
+            _fimDaEmocao?.Dispose();
+            _fimDaEmocao = _relogio.CreateTimer(_ => EncerrarEmocao(emocao), null, PermanenciaDaEmocao, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    private void EncerrarEmocao(Humor emocao)
+    {
+        lock (_trava)
+        {
+            _emocao = null;
+            if (_atual == emocao) Mudar(Humor.Normal);
+        }
+    }
 
     public void AoOuvir(bool ouvindo)
     {
@@ -62,7 +111,9 @@ public sealed class ControleRosto
             if (ouvindo)
             {
                 if (_atual == Humor.Ouvindo) return;
-                _anteriorAoOuvir = _atual;
+                // Uma emoção que ainda estava no rosto não volta depois de ouvir.
+                _anteriorAoOuvir = _atual == _emocao ? Humor.Normal : _atual;
+                _emocao = null;
                 Mudar(Humor.Ouvindo);
             }
             // Se outro humor tomou o lugar enquanto ouvia (pensando, falando), ele prevalece.

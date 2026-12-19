@@ -73,6 +73,9 @@ public sealed class BarramentoEventos
             case EventoTelemetria e:
                 _estado = _estado with { CpuPercentual = e.CpuPercentual, RamLivreMb = e.RamLivreMb };
                 break;
+            case EventoMicrofone e:
+                _estado = _estado with { MicrofoneMudo = e.Mudo };
+                break;
             case EventoMusica e:
                 _estado = _estado with { Musica = e.Musica };
                 break;

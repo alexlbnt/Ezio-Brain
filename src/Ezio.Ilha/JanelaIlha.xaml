@@ -24,10 +24,21 @@
                   Visibility="{Binding Aberta, Converter={StaticResource VisivelSeAberta}, ConverterParameter=fechada}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <v:Olhos VerticalAlignment="Center" Humor="{Binding Dados.Rosto, FallbackValue=Normal}" Conectado="{Binding Conectado}" />
-                <TextBlock x:Name="TextoFechado" Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center"
+                <!-- Microfone mudo: sempre à vista, para ninguém achar que o Ezio está surdo. -->
+                <Grid Grid.Column="1" Width="12" Height="14" Margin="10,0,0,0" VerticalAlignment="Center"
+                      ToolTip="Microfone mudo"
+                      Visibility="{Binding Dados.MicrofoneMudo, Converter={StaticResource VisivelSeVerdade}, FallbackValue=Collapsed}">
+                    <Path Data="{StaticResource GeometriaMicrofone}" Stroke="{StaticResource Vermelho}" StrokeThickness="1.3"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                    <Path Data="{StaticResource GeometriaRisco}" Stroke="{StaticResource Vermelho}" StrokeThickness="1.5"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                </Grid>
+                <v:Olhos VerticalAlignment="Center" Humor="{Binding Dados.Rosto, FallbackValue=Normal}" Conectado="{Binding Conectado}"
+                         Musica="{Binding Dados.Musica.Tocando, FallbackValue=False}" Falando="{Binding FalaAtiva}" NivelVoz="{Binding NivelVoz}" />
+                <TextBlock x:Name="TextoFechado" Grid.Column="2" Margin="10,0,0,0" VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis"
                            Visibility="{Binding Text, RelativeSource={RelativeSource Self}, Converter={StaticResource VisivelSeTem}}">
                     <TextBlock.Text>
@@ -56,11 +67,14 @@
             <Border x:Name="ConteudoAberto" Width="260" Padding="16,12" VerticalAlignment="Top" HorizontalAlignment="Center"
                     Visibility="{Binding Aberta, Converter={StaticResource VisivelSeAberta}}">
                 <StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                        <v:Olhos VerticalAlignment="Center" Humor="{Binding Dados.Rosto, FallbackValue=Normal}" Conectado="{Binding Conectado}" />
+                    <DockPanel Margin="0,0,0,10" LastChildFill="False">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource BotaoMicrofone}" VerticalAlignment="Center"
+                                Click="Microfone_Click" />
+                        <v:Olhos VerticalAlignment="Center" Humor="{Binding Dados.Rosto, FallbackValue=Normal}" Conectado="{Binding Conectado}"
+                         Musica="{Binding Dados.Musica.Tocando, FallbackValue=False}" Falando="{Binding FalaAtiva}" NivelVoz="{Binding NivelVoz}" />
                         <TextBlock Style="{StaticResource Rotulo}" Margin="10,0,0,0" VerticalAlignment="Center"
                                    Text="{Binding CartaoAtual, Converter={StaticResource NomeDoCartao}}" />
-                    </StackPanel>
+                    </DockPanel>
 
                     <Border Background="{StaticResource FundoDoCartao}" CornerRadius="14" Padding="10" Height="104">
                         <Grid>

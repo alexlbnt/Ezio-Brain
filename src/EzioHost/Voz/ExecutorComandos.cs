@@ -10,17 +10,21 @@ namespace EzioHost.Voz;
 /// <summary>Executa o comando interno reconhecido pelo <see cref="Ouvido"/>.</summary>
 public sealed class ExecutorComandos
 {
-    private readonly Gemini _gemini;
+    private readonly ICerebro _cerebro;
     private readonly Clima _clima;
     private readonly Anotacoes _anotacoes;
     private readonly MonitorSistema _monitor;
     private readonly Ouvido _ouvido;
     private readonly EstadoEzio _estado;
     private readonly ControleRosto _rosto;
+    private readonly SessaoConversa _conversa;
+    private readonly Iniciativa _iniciativa;
 
-    public ExecutorComandos(Gemini gemini, Clima clima, Anotacoes anotacoes, MonitorSistema monitor, Ouvido ouvido, EstadoEzio estado, ControleRosto rosto)
+    public ExecutorComandos(ICerebro cerebro, Clima clima, Anotacoes anotacoes, MonitorSistema monitor, Ouvido ouvido, EstadoEzio estado, ControleRosto rosto, SessaoConversa conversa, Iniciativa iniciativa)
     {
-        _gemini = gemini;
+        _iniciativa = iniciativa;
+        _conversa = conversa;
+        _cerebro = cerebro;
         _clima = clima;
         _anotacoes = anotacoes;
         _monitor = monitor;
@@ -37,25 +41,16 @@ public sealed class ExecutorComandos
         {
             case "acordar":
             {
-                var agora = DateTime.Now;
-                var cpu = _monitor.CpuPercentual();
                 _rosto.AoPensar();
-                string dadosClima = await _clima.TemperaturaGoianiaAsync();
-
-                string prompt = $@"
-                O Alex acordou o sistema às {agora:HH:mm}.
-                Status: CPU {cpu}%. Clima Goiânia: {dadosClima}.
-                Instrução: Aja como JARVIS. Seja fluido, natural e levemente sarcástico.
-              ";
-
-                await ResponderGeminiAsync(prompt);
+                await _clima.TemperaturaGoianiaAsync(); // o resumo usa o clima recente
+                if (await ResponderCerebroAsync(_iniciativa.PedidoAcordar())) _iniciativa.AoAcordar();
                 break;
             }
             case "clima":
             {
                 _rosto.AoPensar();
                 string dadosClima = await _clima.TemperaturaGoianiaAsync();
-                await ResponderGeminiAsync($"O usuário quer saber do tempo (Goiânia: {dadosClima}). Fale de forma descontraída.");
+                await ResponderCerebroAsync($"O usuário quer saber do tempo (Goiânia: {dadosClima}). Fale de forma descontraída.");
                 break;
             }
             case "ler_clipboard":
@@ -63,9 +58,13 @@ public sealed class ExecutorComandos
                 string conteudo = AreaTransferencia.LerTexto();
                 if (string.IsNullOrWhiteSpace(conteudo)) { Responder("Nada copiado."); break; }
                 if (conteudo.Length > 2000) conteudo = conteudo.Substring(0, 2000);
-                await ResponderGeminiAsync($"Resuma este texto de forma coloquial e fluida em Português: '{conteudo}'");
+                await ResponderCerebroAsync($"Resuma este texto de forma coloquial e fluida em Português: '{conteudo}'");
                 break;
             }
+            case "conversar":
+                // Fora do evento do reconhecedor: a conversa pausa a sessão de comandos e dura minutos.
+                _ = Task.Run(_conversa.ConversarAsync);
+                break;
             case "anotar":
                 // Roda fora do evento do reconhecedor, porque o ditado precisa parar a sessão de comandos.
                 _ = Task.Run(AnotarAsync);
@@ -74,18 +73,18 @@ public sealed class ExecutorComandos
             {
                 string notas = _anotacoes.Ler();
                 if (string.IsNullOrWhiteSpace(notas)) Responder("Vazio.");
-                else await ResponderGeminiAsync($"Leia essas notas de forma natural, como uma conversa: '{notas}'");
+                else await ResponderCerebroAsync($"Leia essas notas de forma natural, como uma conversa: '{notas}'");
                 break;
             }
             case "limpar_notas": _anotacoes.Limpar(); Responder("Limpo."); break;
             case "status":
             {
                 var cpu = _monitor.CpuPercentual();
-                await ResponderGeminiAsync($"CPU {cpu}%. Dê um status report rápido e fluido.");
+                await ResponderCerebroAsync($"CPU {cpu}%. Dê um status report rápido e fluido.");
                 break;
             }
             case "bloquear": Responder("Iniciando bloqueio."); WindowsNativo.BloquearTela(); break;
-            case "quem_sou": await ResponderGeminiAsync("Quem é você? Responda curto e natural."); break;
+            case "quem_sou": await ResponderCerebroAsync("Quem é você? Responda curto e natural."); break;
 
             // RÁPIDOS
             case "volume_mais": WindowsNativo.AumentarVolume(); break;
@@ -93,20 +92,21 @@ public sealed class ExecutorComandos
             case "proxima": WindowsNativo.ProximaMusica(); break;
             case "play_pause": WindowsNativo.TocarPausar(); break;
             case "mudo": WindowsNativo.Mudo(); break;
-            case "abrir_chrome": Responder("Chrome."); Process.Start("explorer", "chrome.exe"); break;
-            case "abrir_spotify": Responder("Spotify."); Process.Start("explorer", "spotify.exe"); break;
-            case "abrir_code": Responder("VS Code."); try { Process.Start("explorer", "code"); } catch { } break;
-            case "abrir_calculadora": Process.Start("calc.exe"); break;
+            case "abrir_chrome": AbrirApp("Google Chrome"); break;
+            case "abrir_spotify": AbrirApp("Spotify"); break;
+            case "abrir_code": AbrirApp("Visual Studio Code"); break;
+            case "abrir_calculadora": AbrirApp("Calculadora"); break;
         }
     }
 
-    // Pensando enquanto o Gemini responde; a resposta é falada como Resposta, e um erro com cara de bravo.
-    private async Task ResponderGeminiAsync(string prompt)
+    // Pensando enquanto o cérebro responde; a resposta é falada como Resposta, e um erro com cara de bravo.
+    private async Task<bool> ResponderCerebroAsync(string prompt)
     {
         _rosto.AoPensar();
-        var resposta = await _gemini.PerguntarAsync(prompt);
+        var resposta = await _cerebro.PerguntarAsync(prompt);
         if (resposta.Falhou) _rosto.AoErro();
         Responder(resposta.Texto, TipoFala.Resposta);
+        return !resposta.Falhou;
     }
 
     private async Task AnotarAsync()
@@ -117,5 +117,19 @@ public sealed class ExecutorComandos
         _anotacoes.Adicionar(texto);
         Console.WriteLine($"[EZIO] Anotado: '{texto}'");
         Responder("Anotado.");
+    }
+
+    /// <summary>Quem abre os aplicativos (no Windows, <see cref="AcoesWindows"/>).</summary>
+    public IAcoesPc? Acoes { get; set; }
+
+    private void AbrirApp(string nome)
+    {
+        if (Acoes == null) return;
+        try
+        {
+            var (abriu, texto) = Acoes.AbrirPrograma(nome);
+            Responder(abriu ? $"{nome}." : texto);
+        }
+        catch (Exception ex) { Console.WriteLine($"[APPS] Falha ao abrir {nome}: {ex.Message}"); }
     }
 }

@@ -15,6 +15,13 @@ public static class FrasesVoz
         ["ezio sistema online"] = "acordar",
         ["ezio protocolo alfa"] = "acordar",
 
+        // --- MODO CONVERSA (fala livre com o Claude até "tchau Ezio") ---
+        ["ezio vamos conversar"] = "conversar",
+        ["ezio bora conversar"] = "conversar",
+        ["ezio conversar"] = "conversar",
+        ["ezio quero conversar"] = "conversar",
+        ["ezio modo conversa"] = "conversar",
+
         // --- COMANDOS PADRÃO ---
         ["ezio bloquear sistema"] = "bloquear",
         ["ezio status"] = "status",

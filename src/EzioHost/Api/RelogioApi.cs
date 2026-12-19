@@ -11,7 +11,9 @@ public static class RelogioApi
     /// Se preenchido, toda chamada precisa do header X-Ezio-Token com esse valor; senão responde 401.
     /// Vazio = API aberta (compatível com o firmware atual).
     /// </param>
-    public static void MapRelogioApi(this WebApplication app, string? token, MonitorSistema monitor, EstadoEzio estado)
+    /// <param name="definirMicrofoneMudo">Botão de microfone da ilha: true silencia, false religa.</param>
+    public static void MapRelogioApi(this WebApplication app, string? token, MonitorSistema monitor, EstadoEzio estado,
+        Func<bool, Task>? definirMicrofoneMudo = null)
     {
         var api = app.MapGroup("/api");
         api.AddEndpointFilter(async (ctx, next) =>
@@ -29,6 +31,12 @@ public static class RelogioApi
         api.MapPost("/next", () => { WindowsNativo.ProximaMusica(); return Results.Ok(); });
         api.MapPost("/anterior", () => { WindowsNativo.MusicaAnterior(); return Results.Ok(); });
         api.MapPost("/playpause", () => { WindowsNativo.TocarPausar(); return Results.Ok(); });
+
+        if (definirMicrofoneMudo != null)
+        {
+            api.MapPost("/microfone/mudo", async () => { await definirMicrofoneMudo(true); return Results.Ok(); });
+            api.MapPost("/microfone/ligado", async () => { await definirMicrofoneMudo(false); return Results.Ok(); });
+        }
     }
 
     internal static bool TokenValido(string? esperado, string? recebido)

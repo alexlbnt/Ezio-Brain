@@ -1,4 +1,5 @@
 using System.Windows;
+using Ezio.Ilha.Conexao;
 using Forms = System.Windows.Forms;
 
 namespace Ezio.Ilha.Sistema;
@@ -10,20 +11,34 @@ public sealed class Bandeja : IDisposable
     private readonly Forms.NotifyIcon _icone;
     private readonly InicioComWindows _inicio;
     private readonly Forms.ToolStripMenuItem _abrirAoIniciar;
+    private readonly Forms.ToolStripMenuItem _sonsDaIlha;
+    private readonly Forms.ToolStripMenuItem _microfoneMudo;
 
-    public Bandeja(InicioComWindows inicio, Action alternarIlha, Action sair)
+    public Bandeja(InicioComWindows inicio, Sons sons, ControleMicrofone microfone, Action alternarIlha, Action sair)
     {
         _inicio = inicio;
+        _microfoneMudo = new Forms.ToolStripMenuItem("Microfone mudo", null, (_, _) => microfone.Alternar());
+        _sonsDaIlha = new Forms.ToolStripMenuItem("Sons da ilha", null, (_, _) =>
+        {
+            sons.Ligados = !sons.Ligados;
+            _sonsDaIlha!.Checked = sons.Ligados;
+        }) { Checked = sons.Ligados };
 
         _abrirAoIniciar = new Forms.ToolStripMenuItem("Abrir ao iniciar o Windows", null, (_, _) => AlternarInicio());
 
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("Mostrar/esconder a ilha", null, (_, _) => alternarIlha());
+        menu.Items.Add(_microfoneMudo);
         menu.Items.Add(_abrirAoIniciar);
+        menu.Items.Add(_sonsDaIlha);
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Sair", null, (_, _) => sair());
         // Lido na hora de abrir: a chave Run pode ter sido mexida por fora (Gerenciador de Tarefas).
-        menu.Opening += (_, _) => _abrirAoIniciar.Checked = LerInicio();
+        menu.Opening += (_, _) =>
+        {
+            _abrirAoIniciar.Checked = LerInicio();
+            _microfoneMudo.Checked = microfone.Mudo;
+        };
 
         _icone = new Forms.NotifyIcon
         {

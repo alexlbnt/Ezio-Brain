@@ -3,6 +3,7 @@ using EzioHost;
 using EzioHost.Api;
 using EzioHost.Eventos;
 using EzioHost.Servicos;
+using EzioHost.Servicos.Google;
 using EzioHost.Sistema;
 using EzioHost.Voz;
 
@@ -83,8 +84,33 @@ var cerebro = new CerebroComReserva(
     new Gemini(http, geminiApiKey, geminiModelo));
 var acoesPc = new AcoesWindows(monitor, clima, anotacoes, new Aplicativos());
 var memoria = new Memoria(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Ezio"));
+IFerramentas ferramentas = new FerramentasEzio(acoesPc, memoria);
+
+// Google Agenda e Tarefas; sem o cliente OAuth, o Ezio funciona sem elas. Passo a passo em docs/google.md.
+//   dotnet user-secrets set "Google:ClientId" "<id>"
+//   dotnet user-secrets set "Google:ClientSecret" "<segredo>"
+AgendaDoDia? agendaDoDia = null;
+string? googleId = builder.Configuration["Google:ClientId"];
+if (string.IsNullOrWhiteSpace(googleId))
+    Console.WriteLine("[GOOGLE] Agenda não configurada. Passo a passo em docs/google.md.");
+else
+{
+    var acesso = new AcessoGoogle(http, googleId, builder.Configuration["Google:ClientSecret"],
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Ezio"), TimeProvider.System,
+        url => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }));
+    var apiGoogle = new ApiGoogle(http, acesso.TokenAsync);
+    var agenda = new AgendaGoogle(apiGoogle, TimeProvider.System);
+    var tarefas = new TarefasGoogle(apiGoogle);
+    agendaDoDia = new AgendaDoDia(acesso, agenda, tarefas, TimeProvider.System);
+    ferramentas = new FerramentasJuntas(ferramentas, new FerramentasAgenda(acesso, agenda, tarefas, TimeProvider.System, agendaDoDia.AtualizarAsync));
+    Console.WriteLine($"[GOOGLE] Agenda configurada; conta {(acesso.Conectado ? "conectada" : "ainda não conectada")}.");
+}
+// O que o Ezio faz sem ser pedido. Horário de silêncio configurável: "Silencio:Inicio" e "Silencio:Fim", como "22:00".
+var silencio = HorarioSilencio.Ler(builder.Configuration["Silencio:Inicio"], builder.Configuration["Silencio:Fim"]);
+var feitosDoDia = new FeitosDoDia(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Ezio"));
+var iniciativa = new Iniciativa(agendaDoDia, () => clima.Recente, silencio, feitosDoDia, TimeProvider.System);
 var conversa = new SessaoConversa(cerebro, ouvido, new FalaDoEzio(), TimeProvider.System,
-    new FerramentasEzio(acoesPc, memoria), memoria);
+    ferramentas, memoria, iniciativa.Texto) { AoResponder = iniciativa.AoResponder };
 Console.WriteLine($"[EZIO] Memória: {memoria.Fatos().Count} fato(s) em {memoria.CaminhoFatos}");
 var executor = new ExecutorComandos(
     cerebro,
@@ -94,7 +120,8 @@ var executor = new ExecutorComandos(
     ouvido,
     estado,
     rosto,
-    conversa);
+    conversa,
+    iniciativa);
 
 ISintetizador? vozAzure = string.IsNullOrWhiteSpace(azureChave) || string.IsNullOrWhiteSpace(azureRegiao)
     ? null
@@ -136,6 +163,7 @@ conversa.AoOuvirFrase = frase =>
     rosto.AoComando();
 };
 conversa.AoPensar = rosto.AoPensar;
+conversa.AoSentir = rosto.AoSentir;
 conversa.AoErro = rosto.AoErro;
 ouvido.AoErro = rosto.AoErro;
 
@@ -147,12 +175,54 @@ _ = Task.Run(async () =>
     try { while (await timer.WaitForNextTickAsync(parada)) rosto.Verificar(); }
     catch (OperationCanceledException) { }
 });
+// Enquanto o Ezio ouve, a ilha recebe o volume da voz algumas vezes por segundo (os olhos pulsam com ela).
+_ = Task.Run(async () =>
+{
+    using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(90));
+    bool ouvia = false;
+    try
+    {
+        while (await timer.WaitForNextTickAsync(parada))
+        {
+            bool ouvindo = rosto.Atual == Humor.Ouvindo;
+            if (ouvindo) barramento.Publicar(new EventoNivelVoz(ouvido.NivelVoz()));
+            else if (ouvia) barramento.Publicar(new EventoNivelVoz(0));
+            ouvia = ouvindo;
+        }
+    }
+    catch (OperationCanceledException) { }
+});
 _ = Task.Run(() => new ColetorPeriodico(barramento, monitor, clima, anotacoes, TimeProvider.System).RodarAsync(parada));
+if (agendaDoDia != null)
+{
+    string? emChamada = null;
+    bool MicrofoneOcupado()
+    {
+        string? quem = MicrofoneEmUso.PorQuem();
+        if (quem != null && quem != emChamada) Console.WriteLine($"[AVISOS] Esperando: {quem} está usando o microfone.");
+        emChamada = quem;
+        return quem != null;
+    }
+    var avisos = new Avisos(agendaDoDia, silencio, feitosDoDia,
+        ocupado: () => conversa.Ativa || ouvido.Ocupado || MicrofoneOcupado(),
+        falar: texto => Fala.FalarAsync(texto, TipoFala.Resposta), TimeProvider.System);
+    iniciativa.AvisoRecente = avisos.Recente;
+    _ = Task.Run(() => agendaDoDia.RodarAsync(parada));
+    _ = Task.Run(() => avisos.RodarAsync(parada));
+    Console.WriteLine($"[AVISOS] Ligados; em silêncio das {silencio.Inicio:HH:mm} às {silencio.Fim:HH:mm}.");
+}
 executor.Acoes = acoesPc;
+// "Ezio" ou "Ezio, ...": conversa leve, sem o "vamos conversar". Sai da thread do reconhecedor.
+ouvido.AoChamar = (gravado, transcrito) => _ = Task.Run(() => conversa.ConversarPeloNomeAsync(gravado, transcrito));
 _ = ouvido.IniciarAsync(executor.ExecutarAsync);
 
 app.UseWebSockets();
-app.MapRelogioApi(apiToken, monitor, estado);
+app.MapRelogioApi(apiToken, monitor, estado, async mudo =>
+{
+    await ouvido.DefinirMudoAsync(mudo);
+    barramento.Publicar(new EventoMicrofone(mudo));
+    if (mudo) rosto.AoOuvir(false);
+});
 app.MapEventos(apiToken, barramento);
 
 app.Run();

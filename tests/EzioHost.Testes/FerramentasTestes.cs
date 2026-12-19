@@ -229,6 +229,30 @@ public class FerramentasTestes
     }
 
     [Fact]
+    public async Task Acoes_de_uma_resposta_voltam_como_registro_na_fala_seguinte()
+    {
+        var api = new ApiEmSequencia(
+            Sse("tool_use", null, ("toolu_1", "controlar_musica", """{"acao":"proxima"}""")),
+            Sse("end_turn", "Passei."),
+            Sse("end_turn", "Sim, passei a música."));
+        var claude = new CerebroClaude(new HttpClient(api), "chave-teste");
+
+        var r = await claude.ConversarAsync([new(true, "passa a música")], "ctx", _ => { }, _ferramentas);
+        Assert.Equal(["controlar_musica: Passou para a próxima música."], r.Acoes);
+
+        await claude.ConversarAsync(
+            [new(true, "passa a música"), new(false, r.Texto, r.Acoes), new(true, "você passou mesmo?")], "ctx", _ => { }, _ferramentas);
+
+        using var doc = JsonDocument.Parse(api.Corpos[2]);
+        var mensagens = doc.RootElement.GetProperty("messages").EnumerateArray().ToList();
+        Assert.Equal("passa a música", mensagens[0].GetProperty("content").GetString());
+        Assert.Equal("Passei.", mensagens[1].GetProperty("content").GetString());
+        string ultima = mensagens[2].GetProperty("content").GetString()!;
+        Assert.StartsWith("[Registro do sistema: na resposta anterior você usou as ferramentas: controlar_musica: Passou", ultima);
+        Assert.EndsWith("\nvocê passou mesmo?", ultima);
+    }
+
+    [Fact]
     public async Task Claude_para_depois_de_ferramentas_demais()
     {
         var respostas = Enumerable.Range(1, CerebroClaude.MaxVoltasComFerramentas)

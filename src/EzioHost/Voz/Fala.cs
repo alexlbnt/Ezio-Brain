@@ -75,6 +75,40 @@ public static class Fala
     /// <summary>Começa a gerar o áudio de uma frase que será falada em seguida (modo conversa).</summary>
     public static void Preparar(string texto) => _voz.Preparar(texto);
 
+    private static readonly Lazy<byte[]> Bipe = new(GerarBipe);
+
+    /// <summary>Toca o som de "estou ouvindo" (dois tons curtos, subindo).</summary>
+    public static async Task BiparAsync()
+    {
+        try { await ReprodutorAudio.TocarAsync(Bipe.Value); }
+        catch (Exception ex) { Console.WriteLine($"[VOZ] Falha ao bipar: {ex.Message}"); }
+    }
+
+    // WAV PCM 16 bits mono 24 kHz, gerado uma vez: 880 Hz e 1320 Hz, com rampa para não estalar.
+    private static byte[] GerarBipe()
+    {
+        const int taxa = 24000;
+        var amostras = new List<short>();
+        foreach (var (freq, ms) in new[] { (880.0, 70), (1320.0, 90) })
+        {
+            int n = taxa * ms / 1000;
+            for (int i = 0; i < n; i++)
+            {
+                double rampa = Math.Min(1, Math.Min(i, n - i) / (taxa * 0.008));
+                amostras.Add((short)(Math.Sin(2 * Math.PI * freq * i / taxa) * rampa * 9000));
+            }
+        }
+        using var ms2 = new MemoryStream();
+        using var w = new BinaryWriter(ms2);
+        int dados = amostras.Count * 2;
+        w.Write("RIFF"u8); w.Write(36 + dados); w.Write("WAVE"u8);
+        w.Write("fmt "u8); w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(taxa); w.Write(taxa * 2); w.Write((short)2); w.Write((short)16);
+        w.Write("data"u8); w.Write(dados);
+        foreach (var a in amostras) w.Write(a);
+        w.Flush();
+        return ms2.ToArray();
+    }
+
     /// <summary>Fala sem esperar terminar.</summary>
     public static void Responder(string texto, TipoFala tipo = TipoFala.Confirmacao) => _ = FalarAsync(texto, tipo);
 }

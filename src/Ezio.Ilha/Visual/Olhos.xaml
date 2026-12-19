@@ -2,12 +2,12 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              RenderOptions.EdgeMode="Aliased">
-    <!-- Altura fixa: olhos maiores, tracinhos e piscadas não empurram o resto da pílula. -->
-    <StackPanel Orientation="Horizontal" Height="12">
-        <StackPanel.RenderTransform>
-            <TranslateTransform x:Name="Olhar" />
-        </StackPanel.RenderTransform>
-        <Rectangle x:Name="OlhoEsquerdo" VerticalAlignment="Center" />
-        <Rectangle x:Name="OlhoDireito" VerticalAlignment="Center" Margin="8,0,0,0" />
-    </StackPanel>
+    <!--
+        Tamanho fixo: olhos maiores, piscadas e pulos não empurram o resto da pílula.
+        Os dois olhos são redesenhados a cada quadro em Olhos.xaml.cs.
+    -->
+    <Canvas Width="40" Height="16">
+        <Path x:Name="OlhoEsquerdo" />
+        <Path x:Name="OlhoDireito" />
+    </Canvas>
 </UserControl>

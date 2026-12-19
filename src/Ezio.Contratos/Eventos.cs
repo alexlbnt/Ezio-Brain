@@ -2,7 +2,8 @@ using System.Text.Json.Serialization;
 
 namespace Ezio.Contratos;
 
-public enum Humor { Dormindo, Normal, Ouvindo, Pensando, Falando, Bravo }
+// Feliz, Animado, Surpreso, Confuso e Triste: emoções que o Claude escolhe para cada resposta.
+public enum Humor { Dormindo, Normal, Ouvindo, Pensando, Falando, Bravo, Feliz, Animado, Surpreso, Confuso, Triste }
 
 // Continuacao: mais uma frase da mesma resposta (o modo conversa fala a resposta frase a frase).
 public enum TipoFala { Resposta, Confirmacao, Continuacao }
@@ -19,7 +20,8 @@ public sealed record EstadoCompleto(
     InfoMusica Musica,
     string? Clima,
     UltimaConversa? Conversa,
-    IReadOnlyList<string> Anotacoes);
+    IReadOnlyList<string> Anotacoes,
+    bool MicrofoneMudo = false);
 
 // O discriminador "tipo" identifica o evento no JSON; por isso EventoFala.Tipo vai como "tipo_fala".
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "tipo")]
@@ -32,6 +34,8 @@ public sealed record EstadoCompleto(
 [JsonDerivedType(typeof(EventoMusica), "musica")]
 [JsonDerivedType(typeof(EventoClima), "clima")]
 [JsonDerivedType(typeof(EventoAnotacoes), "anotacoes")]
+[JsonDerivedType(typeof(EventoNivelVoz), "nivel_voz")]
+[JsonDerivedType(typeof(EventoMicrofone), "microfone")]
 public abstract record Evento;
 
 public sealed record EventoEstado(EstadoCompleto Estado) : Evento;
@@ -51,3 +55,9 @@ public sealed record EventoMusica(InfoMusica Musica) : Evento;
 public sealed record EventoClima(string Temperatura) : Evento;
 
 public sealed record EventoAnotacoes(IReadOnlyList<string> Linhas) : Evento;
+
+/// <summary>Volume da voz captada (0 a 100), algumas vezes por segundo, só enquanto o Ezio ouve. Não entra no estado.</summary>
+public sealed record EventoNivelVoz(int Nivel) : Evento;
+
+/// <summary>O Alex silenciou (ou religou) o microfone do Ezio pela ilha.</summary>
+public sealed record EventoMicrofone(bool Mudo) : Evento;

@@ -30,11 +30,31 @@ public sealed class CerebroClaude : ICerebro
 
     public Task<RespostaCerebro> ConversarAsync(IReadOnlyList<TurnoConversa> historico, string contexto, Action<string> aoTrecho, IFerramentas? ferramentas = null)
     {
-        List<MessageParam> mensagens = historico
-            .Select(t => t.DoUsuario
-                ? (MessageParam)new UserMessageParam { Content = t.Texto }
-                : new AssistantMessageParam { Content = t.Texto })
-            .ToList();
+        // As ações de uma resposta vão como registro no começo da fala seguinte do Alex: assim o Claude sabe o que já
+        // fez sem ver o registro como texto dele (e sem passar a imitá-lo nas respostas faladas).
+        var mensagens = new List<MessageParam>();
+        IReadOnlyList<string>? acoesAnteriores = null;
+        foreach (var t in historico)
+        {
+            if (t.DoUsuario)
+            {
+                string texto = acoesAnteriores is { Count: > 0 }
+                    ? $"[Registro do sistema: na resposta anterior você usou as ferramentas: {string.Join("; ", acoesAnteriores)}]\n{t.Texto}"
+                    : t.Texto;
+                mensagens.Add(new UserMessageParam { Content = texto });
+            }
+            else
+            {
+                mensagens.Add(new AssistantMessageParam { Content = t.Texto });
+                acoesAnteriores = t.Acoes;
+            }
+        }
+        if (mensagens.Count > 0 && historico[^1].DoUsuario && ferramentas?.Situacao() is { } situacao)
+        {
+            string registro = acoesAnteriores is { Count: > 0 }
+                ? $"na resposta anterior você usou as ferramentas: {string.Join("; ", acoesAnteriores)}. " : "";
+            mensagens[^1] = new UserMessageParam { Content = $"[Registro do sistema: {registro}{situacao}]\n{historico[^1].Texto}" };
+        }
         return PedirAsync(PersonalidadeEzio.ParaConversa(contexto, ferramentas != null), mensagens, aoTrecho, ferramentas);
     }
 
@@ -66,6 +86,7 @@ public sealed class CerebroClaude : ICerebro
                 .ToList();
 
             var texto = new StringBuilder();
+            var acoes = new List<string>();
             for (int volta = 1; ; volta++)
             {
                 var parametros = new MessageCreateParams
@@ -75,6 +96,8 @@ public sealed class CerebroClaude : ICerebro
                     System = sistema,
                     // Voz pede resposta rápida: pensar pouco.
                     OutputConfig = new OutputConfig { Effort = Effort.Low },
+                    // Cache de prompt: personalidade, ferramentas e o começo da conversa não são reprocessados a cada fala.
+                    CacheControl = new CacheControlEphemeral(),
                     Messages = mensagens,
                 };
                 if (ferramentasApi != null) parametros = parametros with { Tools = ferramentasApi };
@@ -119,6 +142,7 @@ public sealed class CerebroClaude : ICerebro
                 foreach (var uso in pedidos)
                 {
                     var resultado = await ferramentas.ExecutarAsync(uso.Name, uso.Input);
+                    acoes.Add($"{uso.Name}: {resultado.Texto}");
                     Console.WriteLine($"[CLAUDE] Ferramenta {uso.Name}: {resultado.Texto}");
                     resultados.Add(new ToolResultBlockParam { ToolUseID = uso.ID, Content = resultado.Texto, IsError = resultado.Erro });
                 }
@@ -133,7 +157,7 @@ public sealed class CerebroClaude : ICerebro
             }
 
             Console.WriteLine($"[CLAUDE] OK ({_modelo}): {resposta}");
-            return new RespostaCerebro(resposta, false);
+            return new RespostaCerebro(resposta, false, acoes.Count > 0 ? acoes : null);
         }
         catch (AnthropicUnauthorizedException) { Console.WriteLine("[CLAUDE] Chave inválida (401)."); return new RespostaCerebro("Minha chave do Claude é inválida.", true); }
         catch (AnthropicRateLimitException) { Console.WriteLine("[CLAUDE] Limite de uso (429)."); return new RespostaCerebro("Estou processando muita informação. Aguarde.", true); }

@@ -18,9 +18,11 @@ public sealed class ExecutorComandos
     private readonly EstadoEzio _estado;
     private readonly ControleRosto _rosto;
     private readonly SessaoConversa _conversa;
+    private readonly Iniciativa _iniciativa;
 
-    public ExecutorComandos(ICerebro cerebro, Clima clima, Anotacoes anotacoes, MonitorSistema monitor, Ouvido ouvido, EstadoEzio estado, ControleRosto rosto, SessaoConversa conversa)
+    public ExecutorComandos(ICerebro cerebro, Clima clima, Anotacoes anotacoes, MonitorSistema monitor, Ouvido ouvido, EstadoEzio estado, ControleRosto rosto, SessaoConversa conversa, Iniciativa iniciativa)
     {
+        _iniciativa = iniciativa;
         _conversa = conversa;
         _cerebro = cerebro;
         _clima = clima;
@@ -39,18 +41,9 @@ public sealed class ExecutorComandos
         {
             case "acordar":
             {
-                var agora = DateTime.Now;
-                var cpu = _monitor.CpuPercentual();
                 _rosto.AoPensar();
-                string dadosClima = await _clima.TemperaturaGoianiaAsync();
-
-                string prompt = $@"
-                O Alex acordou o sistema às {agora:HH:mm}.
-                Status: CPU {cpu}%. Clima Goiânia: {dadosClima}.
-                Instrução: Aja como JARVIS. Seja fluido, natural e levemente sarcástico.
-              ";
-
-                await ResponderCerebroAsync(prompt);
+                await _clima.TemperaturaGoianiaAsync(); // o resumo usa o clima recente
+                if (await ResponderCerebroAsync(_iniciativa.PedidoAcordar())) _iniciativa.AoAcordar();
                 break;
             }
             case "clima":
@@ -107,12 +100,13 @@ public sealed class ExecutorComandos
     }
 
     // Pensando enquanto o cérebro responde; a resposta é falada como Resposta, e um erro com cara de bravo.
-    private async Task ResponderCerebroAsync(string prompt)
+    private async Task<bool> ResponderCerebroAsync(string prompt)
     {
         _rosto.AoPensar();
         var resposta = await _cerebro.PerguntarAsync(prompt);
         if (resposta.Falhou) _rosto.AoErro();
         Responder(resposta.Texto, TipoFala.Resposta);
+        return !resposta.Falhou;
     }
 
     private async Task AnotarAsync()

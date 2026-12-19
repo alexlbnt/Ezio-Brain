@@ -9,6 +9,9 @@ public interface IEscuta
     Task PausarAsync();
     Task RetomarAsync();
     Task<ResultadoEscuta> OuvirLivreAsync(TimeSpan silencioInicial);
+
+    /// <summary>Transcreve um áudio já gravado (PCM 16 kHz, 16 bits, mono): o "Ezio, ..." dito de uma vez.</summary>
+    Task<ResultadoEscuta> TranscreverAsync(byte[] audio) => Task.FromResult(ResultadoEscuta.NaoEntendido);
 }
 
 /// <summary>A voz do Ezio, vista pelo modo conversa (a <see cref="Fala"/>; nos testes, uma falsa).</summary>
@@ -19,12 +22,16 @@ public interface IFalante
 
     /// <summary>Adianta a geração do áudio de uma frase que vem logo depois.</summary>
     void Preparar(string texto) { }
+
+    /// <summary>Som curto de "estou ouvindo".</summary>
+    Task BiparAsync() => Task.CompletedTask;
 }
 
 public sealed class FalaDoEzio : IFalante
 {
     public Task FalarAsync(string texto, TipoFala tipo) => Fala.FalarAsync(texto, tipo);
     public void Preparar(string texto) => Fala.Preparar(texto);
+    public Task BiparAsync() => Fala.BiparAsync();
 }
 
 /// <summary>Silencio: ninguém falou. NaoEntendido: houve som, mas o reconhecimento não tirou uma frase dele.</summary>

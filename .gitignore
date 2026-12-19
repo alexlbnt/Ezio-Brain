@@ -12,3 +12,6 @@ publish/
 
 # Cópia local dos logs do Ezio (ler-log.ps1)
 .logs-copia/
+
+# Chave do Google baixada do console: nunca vai para o repositório
+client_secret*.json

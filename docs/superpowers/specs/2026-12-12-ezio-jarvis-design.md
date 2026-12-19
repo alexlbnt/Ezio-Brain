@@ -1,6 +1,18 @@
 # Ezio no estilo Jarvis: fluidez, agenda e tarefas
 
-> Status: **proposta, aguardando aprovação.** As decisões em aberto estão na seção 7.
+> Status: **aprovado em 2026-12-12.** Decisões (respostas à seção 7):
+> 1. Agenda: **Google Agenda** (conta Gmail).
+> 2. Tarefas: **Google Tasks**.
+> 3. Chamar: **"Ezio" seguido do pedido**, com janela de continuação.
+> 4. Avisos proativos: **sim** (horário de silêncio a definir; padrão proposto 22h–7h).
+> 5. Tratamento: **ora "Alex", ora "senhor"**.
+> 6. Interromper o Ezio: **depois** (ele usa caixas de som).
+> 7. Pesquisa na web: **incluir**.
+> 8. "Pense com calma" (Sonnet 5.5): **sem resposta ainda**; fora até ele decidir.
+>
+> Ordem: A → B → C → D.
+>
+> Progresso: fase A implementada ("Ezio" sozinho ou com o pedido na mesma frase, bipe, janela de continuação de 8 s, cache de prompt, latência no log, tratamento Alex/senhor, ações lembradas no histórico) e validada por voz em 2026-12-19. Fase B pronta e validada por voz com a conta real em 2026-12-19 (consultar, marcar, corrigir, cancelar e concluir tarefas). App publicado no Google ("Em produção") e reconectado com chave nova em 2026-12-19; site em https://ezio-assistente.vercel.app. Falta pôr senha na API local.
 >
 > Ponto de partida: o plano anterior (`2026-12-12-ezio-claude-design.md`) está implementado. O Ezio já tem:
 > - Claude Haiku como cérebro, com o Gemini de reserva.
@@ -74,6 +86,8 @@
   - Pedidos com data e hora ("me lembra às 18h de...") viram evento com lembrete.
 
 ### Fase C: proatividade
+
+> Implementada em 2026-12-19. Validados por voz: resumo do dia e aviso de compromisso. Ainda não vistos em uso real: espera durante uma chamada, lembrete das 17h com tarefa pendente e sugestões. Tarefas: um lembrete às 17h, porque o Google Tarefas só guarda o dia. Silêncio configurável em `Silencio:Inicio` e `Silencio:Fim` (padrão 22:00 e 07:00). Se o aviso esperar mais de 5 minutos depois do começo do compromisso, ele desiste.
 
 1. **Briefing do dia.**
    - Na primeira interação do dia, ou ao dizer "Ezio acordar", ele resume: compromissos do dia, tarefas que vencem hoje e clima.

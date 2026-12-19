@@ -17,6 +17,25 @@ public interface IFerramentas
 {
     IReadOnlyList<DefinicaoFerramenta> Definicoes { get; }
     Task<ResultadoFerramenta> ExecutarAsync(string nome, IReadOnlyDictionary<string, JsonElement> entrada);
+    /// <summary>O Alex acabou de falar: começa um novo turno da conversa.</summary>
+    void AoNovaFala() { }
+    /// <summary>O que o cérebro precisa saber agora, junto da fala do Alex (ex.: uma proposta esperando o sim).</summary>
+    string? Situacao() => null;
+}
+
+/// <summary>Vários conjuntos de ações vistos como um só.</summary>
+public sealed class FerramentasJuntas(params IFerramentas[] conjuntos) : IFerramentas
+{
+    public IReadOnlyList<DefinicaoFerramenta> Definicoes { get; } = conjuntos.SelectMany(c => c.Definicoes).ToList();
+
+    public Task<ResultadoFerramenta> ExecutarAsync(string nome, IReadOnlyDictionary<string, JsonElement> entrada) =>
+        conjuntos.FirstOrDefault(c => c.Definicoes.Any(d => d.Nome == nome))?.ExecutarAsync(nome, entrada)
+        ?? Task.FromResult(new ResultadoFerramenta($"Ferramenta desconhecida: {nome}.", true));
+
+    public void AoNovaFala() { foreach (var c in conjuntos) c.AoNovaFala(); }
+
+    public string? Situacao() =>
+        string.Join(" ", conjuntos.Select(c => c.Situacao()).Where(s => !string.IsNullOrEmpty(s))) is { Length: > 0 } tudo ? tudo : null;
 }
 
 /// <summary>O que o Ezio sabe fazer no PC (no Windows, <see cref="AcoesWindows"/>; nos testes, um falso).</summary>
@@ -92,7 +111,7 @@ public sealed class FerramentasEzio : IFerramentas
         Definir("musica_atual", "Diz qual música está tocando agora no Spotify.", new { }),
         Definir("ver_clima", "Temperatura atual em Goiânia.", new { }),
         Definir("status_pc", "Uso de CPU e memória RAM livre do PC.", new { }),
-        Definir("anotar", "Salva uma anotação para o Alex (lembretes, ideias, tarefas).",
+        Definir("anotar", "Salva uma anotação livre para o Alex (ideias, recados). Compromissos e tarefas vão para a agenda e as tarefas, se houver ferramentas para isso.",
             new { texto = new { type = "string", description = "O texto da anotação, como o Alex quer lembrar." } }, "texto"),
         Definir("ler_anotacoes", "Lê as anotações salvas.", new { }),
         Definir("ler_area_transferencia", "Lê o texto que o Alex copiou (Ctrl+C), para resumir, explicar ou comentar.", new { }),
@@ -197,7 +216,7 @@ public sealed class FerramentasEzio : IFerramentas
 
     private static object Enum(string descricao, params string[] valores) => new { type = "string", @enum = valores, description = descricao };
 
-    private static DefinicaoFerramenta Definir(string nome, string descricao, object propriedades, params string[] obrigatorias)
+    internal static DefinicaoFerramenta Definir(string nome, string descricao, object propriedades, params string[] obrigatorias)
     {
         var props = JsonSerializer.SerializeToElement(propriedades).EnumerateObject()
             .ToDictionary(p => p.Name, p => p.Value.Clone());

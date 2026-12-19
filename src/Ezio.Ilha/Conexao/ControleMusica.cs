@@ -3,7 +3,7 @@ using System.Net.Http;
 
 namespace Ezio.Ilha.Conexao;
 
-// Botões ⏮ ⏯ ⏭ da ilha: usam a mesma API do relógio, com o mesmo token.
+// Botões ⏮ ⏯ ⏭ da ilha (e o do microfone, via ControleMicrofone): usam a mesma API do relógio, com o mesmo token.
 public sealed class ControleMusica
 {
     private static readonly Uri Api = new("http://localhost:5000/api/");
@@ -13,7 +13,7 @@ public sealed class ControleMusica
 
     public ControleMusica(string? token) => _token = token;
 
-    /// acao: "anterior", "playpause" ou "next". Nunca lança: um clique que falha não pode derrubar a ilha.
+    /// acao: a rota da API ("anterior", "playpause", "next", "microfone/mudo"...). Nunca lança: um clique que falha não pode derrubar a ilha.
     public async Task EnviarAsync(string acao)
     {
         try

@@ -29,15 +29,18 @@ public sealed class SessaoConversa
     private readonly TimeProvider _relogio;
     private readonly IFerramentas? _ferramentas;
     private readonly Memoria? _memoria;
+    private readonly Func<string>? _contextoDoDia;
     private int _ativa;
 
     /// <param name="ferramentas">Ações que o cérebro pode executar no PC durante a conversa (null: só conversa).</param>
     /// <param name="memoria">Fatos e resumo da conversa anterior que entram no contexto; no fim, guarda o resumo desta.</param>
+    /// <param name="contextoDoDia">Agenda e tarefas de hoje, já em texto; precisa responder na hora.</param>
     public SessaoConversa(ICerebro cerebro, IEscuta escuta, IFalante falante, TimeProvider relogio,
-        IFerramentas? ferramentas = null, Memoria? memoria = null)
+        IFerramentas? ferramentas = null, Memoria? memoria = null, Func<string>? contextoDoDia = null)
     {
         _ferramentas = ferramentas;
         _memoria = memoria;
+        _contextoDoDia = contextoDoDia;
         _cerebro = cerebro;
         _escuta = escuta;
         _falante = falante;
@@ -48,18 +51,40 @@ public sealed class SessaoConversa
     /// <summary>Frase que o Alex disse na conversa.</summary>
     public Action<string>? AoOuvirFrase { get; set; }
     public Action? AoPensar { get; set; }
+
+    /// <summary>Emoção da resposta, vinda da etiqueta do Claude (null: neutra).</summary>
+    public Action<Humor?>? AoSentir { get; set; }
     public Action? AoErro { get; set; }
+
+    /// <summary>Resposta dada com sucesso, completa.</summary>
+    public Action<string>? AoResponder { get; set; }
 
     public bool Ativa => Volatile.Read(ref _ativa) == 1;
 
+    /// <summary>Depois de responder a quem chamou pelo nome, quanto esperar a próxima fala sem precisar do nome.</summary>
+    public static readonly TimeSpan JanelaContinuacao = TimeSpan.FromSeconds(8);
+
+    /// <summary>Quando a resposta termina numa pergunta, o Alex precisa de um tempo para pensar.</summary>
+    public static readonly TimeSpan JanelaDepoisDePergunta = TimeSpan.FromSeconds(15);
+
+    /// <summary>"Ezio, vamos conversar": conversa longa, até a despedida ou 20 s de silêncio.</summary>
+    public Task ConversarAsync() => ConduzirAsync(false, null, null);
+
+    /// <summary>
+    /// "Ezio" ou "Ezio, ...": responde o pedido (gravado, se veio junto) e segue ouvindo por uma janela curta.
+    /// </summary>
+    /// <param name="pedidoGravado">Áudio do chamado, ainda por transcrever.</param>
+    /// <param name="pedidoTranscrito">Pedido já em texto e sem o nome, quando o chamado precisou ser conferido.</param>
+    public Task ConversarPeloNomeAsync(byte[]? pedidoGravado, string? pedidoTranscrito = null) => ConduzirAsync(true, pedidoGravado, pedidoTranscrito);
+
     /// <summary>Conduz a conversa inteira; retorna quando ela acaba. Chamar de novo durante uma conversa não faz nada.</summary>
-    public async Task ConversarAsync()
+    private async Task ConduzirAsync(bool peloNome, byte[]? pedidoGravado, string? pedidoTranscrito)
     {
         if (Interlocked.Exchange(ref _ativa, 1) == 1) return;
         Console.WriteLine("[CONVERSA] Início.");
         await _escuta.PausarAsync();
         var historico = new List<TurnoConversa>();
-        try { await CicloAsync(historico); }
+        try { await CicloAsync(historico, peloNome, pedidoGravado, pedidoTranscrito); }
         catch (Exception ex) { Console.WriteLine($"[CONVERSA] Erro inesperado: {ex.Message}"); }
         finally
         {
@@ -70,16 +95,36 @@ public sealed class SessaoConversa
         }
     }
 
-    private async Task CicloAsync(List<TurnoConversa> historico)
+    private async Task CicloAsync(List<TurnoConversa> historico, bool peloNome, byte[]? pedidoGravado, string? pedidoTranscrito)
     {
         string contexto = MontarContexto();
         int falhasSeguidas = 0, naoEntendidos = 0;
+        // Pelo nome, a conversa é leve: um bipe no lugar do "Pode falar" e uma janela curta depois de cada resposta.
+        var espera = peloNome ? JanelaContinuacao : EsperaPorFala;
 
-        await _falante.FalarAsync("Pode falar.", TipoFala.Confirmacao);
+        ResultadoEscuta? proximo = null;
+        if (!string.IsNullOrWhiteSpace(pedidoTranscrito)) proximo = ResultadoEscuta.DeFrase(pedidoTranscrito);
+        else if (peloNome && pedidoGravado is { Length: > 0 })
+        {
+            var transcrito = await _escuta.TranscreverAsync(pedidoGravado);
+            if (transcrito.Desfecho == DesfechoEscuta.Frase && Chamado.SemONome(transcrito.Texto!) is { Length: > 0 } pedido)
+                proximo = ResultadoEscuta.DeFrase(pedido);
+        }
+        if (proximo == null)
+        {
+            if (peloNome)
+            {
+                Console.WriteLine("[CONVERSA] Bipe; esperando o pedido.");
+                await _falante.BiparAsync();
+            }
+            else await _falante.FalarAsync("Pode falar.", TipoFala.Confirmacao);
+        }
 
         while (true)
         {
-            var ouvido = await _escuta.OuvirLivreAsync(EsperaPorFala);
+            var ouvido = proximo ?? await _escuta.OuvirLivreAsync(
+                peloNome && historico.Count > 0 && historico[^1].Texto.TrimEnd().EndsWith('?') ? JanelaDepoisDePergunta : espera);
+            proximo = null;
             if (ouvido.Desfecho == DesfechoEscuta.NaoEntendido)
             {
                 Console.WriteLine("[CONVERSA] Não entendi o que o Alex disse.");
@@ -95,7 +140,7 @@ public sealed class SessaoConversa
             if (ouvido.Desfecho == DesfechoEscuta.Silencio)
             {
                 Console.WriteLine("[CONVERSA] Silêncio; encerrando.");
-                await _falante.FalarAsync("Vou ficar quieto. Se precisar, é só chamar.", TipoFala.Confirmacao);
+                if (!peloNome) await _falante.FalarAsync("Vou ficar quieto. Se precisar, é só chamar.", TipoFala.Confirmacao);
                 return;
             }
             if (ouvido.Desfecho == DesfechoEscuta.Erro)
@@ -115,7 +160,16 @@ public sealed class SessaoConversa
                 return;
             }
 
+            // Só o nome, no meio da conversa: ele está chamando, o pedido vem em seguida.
+            if (Chamado.SemONome(frase).Length == 0)
+            {
+                Console.WriteLine("[CONVERSA] Bipe; esperando o pedido.");
+                await _falante.BiparAsync();
+                continue;
+            }
+
             historico.Add(new TurnoConversa(true, frase));
+            _ferramentas?.AoNovaFala();
             Avisar(AoPensar);
             if (await ResponderAsync(historico, contexto))
             {
@@ -136,11 +190,15 @@ public sealed class SessaoConversa
         var frases = Channel.CreateUnbounded<string>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
         var separador = new SeparadorFrases();
         bool algoFalado = false;
+        // Latência percebida: do fim da fala do Alex até o Ezio começar a responder.
+        var cronometro = System.Diagnostics.Stopwatch.StartNew();
+        long primeiraPalavraMs = -1, comecouAFalarMs = -1;
 
         var falador = Task.Run(async () =>
         {
             await foreach (var f in frases.Reader.ReadAllAsync())
             {
+                if (comecouAFalarMs < 0) comecouAFalarMs = cronometro.ElapsedMilliseconds;
                 await _falante.FalarAsync(f, algoFalado ? TipoFala.Continuacao : TipoFala.Resposta);
                 algoFalado = true;
             }
@@ -153,30 +211,39 @@ public sealed class SessaoConversa
             frases.Writer.TryWrite(frase);
         }
 
+        // As etiquetas de emoção mudam o rosto e não são faladas.
+        var filtro = new FiltroEmocao(emocao => Avisar(() => AoSentir?.Invoke(emocao)));
         RespostaCerebro resposta;
         try
         {
             resposta = await _cerebro.ConversarAsync(historico, contexto, trecho =>
             {
-                foreach (var f in separador.Acrescentar(trecho)) Enfileirar(f);
+                if (primeiraPalavraMs < 0) primeiraPalavraMs = cronometro.ElapsedMilliseconds;
+                foreach (var f in separador.Acrescentar(filtro.Filtrar(trecho))) Enfileirar(f);
             }, _ferramentas);
             // Numa falha no meio do caminho, a frase pela metade fica sem ser dita.
-            if (!resposta.Falhou && separador.Finalizar() is { } resto) Enfileirar(resto);
+            if (!resposta.Falhou)
+            {
+                foreach (var f in separador.Acrescentar(filtro.Finalizar())) Enfileirar(f);
+                if (separador.Finalizar() is { } resto) Enfileirar(resto);
+            }
         }
         finally
         {
             frases.Writer.Complete();
             await falador;
+            Console.WriteLine($"[CONVERSA] Latência: primeira palavra em {primeiraPalavraMs} ms, começou a falar em {comecouAFalarMs} ms.");
         }
 
         if (resposta.Falhou)
         {
             Avisar(AoErro);
-            await _falante.FalarAsync(resposta.Texto, algoFalado ? TipoFala.Continuacao : TipoFala.Resposta);
+            await _falante.FalarAsync(FiltroEmocao.Limpar(resposta.Texto), algoFalado ? TipoFala.Continuacao : TipoFala.Resposta);
             return false;
         }
 
-        historico.Add(new TurnoConversa(false, resposta.Texto));
+        historico.Add(new TurnoConversa(false, resposta.Texto, resposta.Acoes));
+        Avisar(() => AoResponder?.Invoke(resposta.Texto));
         return true;
     }
 
@@ -185,6 +252,7 @@ public sealed class SessaoConversa
     {
         var agora = _relogio.GetLocalNow();
         var sb = new System.Text.StringBuilder($"Hoje é {agora.ToString("dddd, d 'de' MMMM 'de' yyyy", PtBr)}, {agora:HH:mm}.");
+        if (_contextoDoDia?.Invoke() is { Length: > 0 } dia) sb.Append("\n\n").Append(dia);
         if (_memoria == null) return sb.ToString();
 
         var fatos = _memoria.Fatos();
@@ -247,5 +315,70 @@ public static class Despedida
         if (palavras.Length == 0 || palavras.Length > MaxPalavras) return false;
         string normalizada = $" {string.Join(' ', palavras)} ";
         return Expressoes.Any(e => normalizada.Contains($" {e} "));
+    }
+}
+
+/// <summary>Tira o "Ezio" do começo do pedido transcrito (o Azure escreve "Ezio", "Ézio", "Ecio"...).</summary>
+public static class Continuacao
+{
+    /// <summary>
+    /// Espera a fala continuar. Devolve false se nada foi dito durante <paramref name="pausa"/>; true quando
+    /// houve fala e ela terminou (ou passou de <paramref name="maximo"/>).
+    /// </summary>
+    public static async Task<bool> EsperarAsync(Func<bool> falando, TimeSpan pausa, TimeSpan maximo)
+    {
+        var total = System.Diagnostics.Stopwatch.StartNew();
+        while (!falando())
+        {
+            if (total.Elapsed >= pausa) return false;
+            await Task.Delay(40);
+        }
+        while (falando() && total.Elapsed < maximo) await Task.Delay(40);
+        return true;
+    }
+}
+
+public static class Chamado
+{
+    private static readonly System.Text.RegularExpressions.Regex Nome =
+        new(@"^\W*(h?[eé][szcç]{1,2}i[oô]|d[eé]cimo|r[eé]gio|é\s+cio)\b[\s,.!?:;-]*", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    private static readonly System.Text.RegularExpressions.Regex NomeTorto =
+        new(@"^\W*[a-zà-ú]{1,4}[eéê][szxcç]{1,2}i[oô]\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// Confere um chamado de que o Windows não teve certeza, a partir da transcrição do Azure.
+    /// Devolve null se não era com o Ezio; senão, o comando fixo dito ou o pedido livre (vazio: só o nome).
+    /// </summary>
+    public static (string? Comando, string Pedido)? Conferir(string? transcricao)
+    {
+        if (string.IsNullOrWhiteSpace(transcricao)) return null;
+        bool comecaComONome = Nome.IsMatch(transcricao.Trim());
+        string pedido = SemONome(transcricao);
+        string frase = Simplificar(comecaComONome ? "ezio " + pedido : transcricao);
+        if (FrasesVoz.Comandos.TryGetValue(frase, out var comando)) return (comando, pedido);
+        return comecaComONome ? (null, pedido) : null;
+    }
+
+    /// <summary>
+    /// Como <see cref="Conferir"/>, mas se o Windows ouviu só o nome o chamado vale mesmo sem confirmação.
+    /// O que foi dito sem o nome confirmado não vira pedido: o Ezio só bipa e escuta.
+    /// Um nome torto do Azure ("Flexio", "Presio") conta como confirmação, porque o Windows também ouviu "Ezio".
+    /// </summary>
+    public static (string? Comando, string Pedido)? Resolver(bool ouviuSoONome, string? transcricao) =>
+        Conferir(transcricao)
+        ?? (ouviuSoONome ? Conferir(NomeTorto.Replace(transcricao?.Trim() ?? "", "Ezio", 1)) ?? (null, "") : null);
+
+    // Como nas frases fixas: minúsculas, sem pontuação e com "ezio" sem acento.
+    private static string Simplificar(string texto)
+    {
+        var limpo = new string(texto.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : ' ').ToArray());
+        return string.Join(' ', limpo.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(p => p == "ézio" ? "ezio" : p));
+    }
+
+    public static string SemONome(string texto)
+    {
+        string resto = Nome.Replace(texto.Trim(), "", 1).Trim();
+        return resto.Length > 0 ? char.ToUpper(resto[0]) + resto[1..] : "";
     }
 }

@@ -26,6 +26,7 @@ public partial class App : Application
     private readonly CancellationTokenSource _desligando = new();
     private Mutex? _instancia;
     private Bandeja? _bandeja;
+    private SonsDoRosto? _sonsDoRosto; // guardado para não ser coletado
     private GerenciadorNucleo? _nucleo;
     private JanelaIlha? _janela;
     private DispatcherTimer? _tique;
@@ -65,7 +66,12 @@ public partial class App : Application
         var token = LerToken();
 
         // Sair adiado: descartar o menu/ícone de dentro do próprio clique deixaria o menu morrer pela metade.
-        _bandeja = new Bandeja(new InicioComWindows(Environment.ProcessPath!), AlternarPelaBandeja,
+        var estado = new EstadoIlha(TimeProvider.System);
+        var api = new ControleMusica(token);
+        var microfone = new ControleMicrofone(api, estado);
+        var sons = new Sons();
+        _sonsDoRosto = new SonsDoRosto(sons, estado);
+        _bandeja = new Bandeja(new InicioComWindows(Environment.ProcessPath!), sons, microfone, AlternarPelaBandeja,
             () => Dispatcher.BeginInvoke(Sair));
 
         _nucleo = new GerenciadorNucleo(AppContext.BaseDirectory, () => NucleoNoArAsync(token),
@@ -73,9 +79,8 @@ public partial class App : Application
         // Sem esperar: a janela aparece já com os olhos cinza e acende quando o núcleo subir.
         RegistrarFalha(_nucleo.GarantirNoArAsync(), "garantir o núcleo no ar");
 
-        var estado = new EstadoIlha(TimeProvider.System);
 
-        _janela = new JanelaIlha(estado, new ControleMusica(token));
+        _janela = new JanelaIlha(estado, api, microfone);
         // Fechar a janela (ex.: taskkill /im Ezio.Ilha.exe, sem /f) equivale ao "Sair" da bandeja.
         _janela.Closed += (_, _) => Sair();
         _janela.Show();

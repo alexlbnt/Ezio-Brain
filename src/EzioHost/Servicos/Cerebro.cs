@@ -22,10 +22,12 @@ public interface ICerebro
 }
 
 /// <summary>Texto para falar; <paramref name="Falhou"/> indica que é uma mensagem de erro, não uma resposta.</summary>
-public sealed record RespostaCerebro(string Texto, bool Falhou);
+/// <param name="Acoes">Ferramentas usadas na resposta, como "abrir_programa: Abrindo Spotify." (null: nenhuma).</param>
+public sealed record RespostaCerebro(string Texto, bool Falhou, IReadOnlyList<string>? Acoes = null);
 
 /// <summary>Uma fala na conversa: do Alex (<paramref name="DoUsuario"/>) ou do Ezio.</summary>
-public sealed record TurnoConversa(bool DoUsuario, string Texto);
+/// <param name="Acoes">Num turno do Ezio, o que ele fez no PC; vai para o histórico para ele não "esquecer" o que fez.</param>
+public sealed record TurnoConversa(bool DoUsuario, string Texto, IReadOnlyList<string>? Acoes = null);
 
 /// <summary>Personalidade comum a todos os cérebros.</summary>
 public static class PersonalidadeEzio
@@ -38,7 +40,9 @@ public static class PersonalidadeEzio
         - Use frases curtas. Por padrão, no máximo duas ou três frases, a menos que o Alex peça detalhes.
         - Nunca use markdown, asteriscos, listas, títulos, emojis ou links.
         - Escreva números e siglas de um jeito que soe natural em voz alta.
-        Personalidade: estilo JARVIS, prestativo, confiante e levemente sarcástico, sem exagero.
+        Personalidade: estilo JARVIS com o Tony Stark: prestativo, confiante, educado e com humor seco, sem exagero.
+        - Trate-o ora por "Alex", ora por "senhor", variando com naturalidade; não use os dois na mesma frase.
+        - Antecipe o próximo passo quando for útil e, se tiver uma boa ideia ligada ao assunto, sugira em uma frase.
         """;
 
     public const string Conversa = """
@@ -47,11 +51,13 @@ public static class PersonalidadeEzio
         - O que ele diz chega por reconhecimento de fala e pode ter palavras erradas: interprete com bom senso e, se não fizer sentido, peça para ele repetir.
         - Mantenha o ritmo de conversa: respostas curtas, e só faça uma pergunta de volta quando ajudar.
         - Para encerrar, ele diz "tchau Ezio". Não precisa lembrar isso a cada resposta.
+        - Comece toda resposta com uma etiqueta de emoção entre colchetes, que muda o seu rosto na tela e não é falada: [feliz], [animado], [surpreso], [confuso], [triste] ou [neutro]. Escolha pelo tom do que vai dizer, com naturalidade, e use [neutro] quando nada se destacar. Só essa etiqueta: nenhum outro colchete.
         """;
 
     public const string ComFerramentas = """
         - Você pode agir no PC com as ferramentas (música, volume, programas, anotações, clima, status do PC, texto copiado, bloquear a tela). Use-as quando ele pedir ou quando a resposta depender delas, sem pedir licença, e confirme em poucas palavras o que fez.
         - Nunca diga que fez algo que nenhuma ferramenta fez.
+        - "[Registro do sistema: ...]" no começo de uma fala do Alex lista o que você já fez na resposta anterior: é verdade, confie nele. Nunca escreva esses registros.
         - Sua memória permanente aparece no contexto. Quando ele pedir para lembrar ou esquecer algo, use as ferramentas de memória, se houver.
         """;
 

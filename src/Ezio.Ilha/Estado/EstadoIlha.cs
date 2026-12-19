@@ -22,6 +22,8 @@ public sealed class EstadoIlha : INotifyPropertyChanged
     private bool _respostaEmAndamento;
     private DateTimeOffset? _prazoParaFechar;
     private long _minutoAvisado;
+    private int _nivelVoz;
+    private bool _falaAtiva;
 
     public EstadoIlha(TimeProvider relogio)
     {
@@ -37,6 +39,12 @@ public sealed class EstadoIlha : INotifyPropertyChanged
     public EstadoCompleto? Dados { get => _dados; private set => Definir(ref _dados, value); }
 
     /// Fala em andamento (resposta ou confirmação).
+    /// Volume da voz captada (0 a 100) enquanto o Ezio ouve; os olhos pulsam com ele.
+    public int NivelVoz { get => _nivelVoz; private set => Definir(ref _nivelVoz, value); }
+
+    /// Entre o começo e o fim de cada fala do Ezio.
+    public bool FalaAtiva { get => _falaAtiva; private set => Definir(ref _falaAtiva, value); }
+
     public string? TextoNaPilula { get => _textoNaPilula; private set => Definir(ref _textoNaPilula, value); }
 
     public Cartao CartaoAtual { get => _cartaoAtual; set => Definir(ref _cartaoAtual, value); }
@@ -48,6 +56,12 @@ public sealed class EstadoIlha : INotifyPropertyChanged
 
     public void Aplicar(Evento evento)
     {
+        if (evento is EventoNivelVoz nivel)
+        {
+            NivelVoz = nivel.Nivel; // chega várias vezes por segundo: não reavalia o resto
+            return;
+        }
+
         if (evento is EventoEstado estado)
         {
             // Um novo estado (ex.: após reconectar) vale mais que tudo que a ilha acumulou.
@@ -68,6 +82,9 @@ public sealed class EstadoIlha : INotifyPropertyChanged
                 break;
             case EventoTelemetria e:
                 Dados = _dados with { CpuPercentual = e.CpuPercentual, RamLivreMb = e.RamLivreMb };
+                break;
+            case EventoMicrofone e:
+                Dados = _dados with { MicrofoneMudo = e.Mudo };
                 break;
             case EventoMusica e:
                 Dados = _dados with { Musica = e.Musica };
@@ -97,6 +114,8 @@ public sealed class EstadoIlha : INotifyPropertyChanged
         Conectado = false;
         Dados = null;
         TextoNaPilula = null;
+        FalaAtiva = false;
+        NivelVoz = 0;
         // Sem núcleo não há fala a esperar; evita a ilha ficar aberta para sempre.
         _respostaEmAndamento = false;
         _prazoParaFechar = null;
@@ -138,6 +157,7 @@ public sealed class EstadoIlha : INotifyPropertyChanged
     private void AoFalar(EventoFala fala)
     {
         TextoNaPilula = fala.Texto;
+        FalaAtiva = true;
 
         var conversa = _conversa.AoFalar(fala.Texto, fala.Tipo, _relogio.GetUtcNow());
         if (conversa is not null)
@@ -154,6 +174,7 @@ public sealed class EstadoIlha : INotifyPropertyChanged
     private void AoFimDaFala()
     {
         TextoNaPilula = null;
+        FalaAtiva = false;
         if (!_respostaEmAndamento)
             return;
 

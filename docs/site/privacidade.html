@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Política de privacidade do Ezio</title>
+<link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;700&family=Handjet:wght@600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#e6f6ff;color:#062033;font:400 1.125rem/1.6 "Familjen Grotesk",system-ui,sans-serif}
+header{background:#7dd3fc;padding:1rem clamp(1.25rem,5vw,5rem) 3rem}
+header a{font:600 1.9rem/1 "Handjet",sans-serif;text-decoration:none;color:inherit}
+h1{font:600 clamp(3rem,8vw,6rem)/.92 "Handjet",sans-serif;margin:3rem 0 0;text-wrap:balance}
+main{max-width:68ch;padding:2.5rem clamp(1.25rem,5vw,5rem) 5rem;box-sizing:content-box}
+h2{font-size:1.45rem;margin:2.4rem 0 .4rem}
+p,ul{margin:.4rem 0}
+li{margin:.4rem 0}
+a{color:inherit}
+:focus-visible{outline:3px solid #062033;outline-offset:3px}
+</style>
+</head>
+<body>
+<header><a href="prototipo.html">Ezio</a><h1>Política de privacidade</h1></header>
+<main>
+<!-- RASCUNHO: revisar com o Alexandre, preencher [DATA] e [E-MAIL DE CONTATO] antes de publicar. -->
+<p>Atualizada em [DATA].</p>
+<p>O Ezio é um projeto pessoal de Alexandre Lopes. Ele roda no computador de quem o usa e não tem servidor próprio. Esta página explica quais dados ele usa e para onde eles vão.</p>
+
+<h2>Dados do Google</h2>
+<p>Com a sua autorização, o Ezio lê, cria, altera e cancela eventos da sua agenda principal, e lê, cria e conclui tarefas da sua lista padrão. Toda alteração é lida em voz alta e só acontece depois da sua confirmação. Ele não acessa e-mail, contatos nem arquivos.</p>
+<p>Esses dados servem só para responder a você e fazer o que você pediu. Eles não são vendidos nem usados em publicidade.</p>
+<p>O uso das informações recebidas das APIs do Google segue a <a href="https://developers.google.com/terms/api-services-user-data-policy">Política de Dados do Usuário dos Serviços de API do Google</a>, incluindo os requisitos de uso limitado.</p>
+
+<h2>Serviços que recebem dados</h2>
+<ul>
+<li><strong>Microsoft Azure Speech:</strong> recebe o áudio dos pedidos, para transcrever, e o texto das respostas, para falar. As respostas podem conter itens da agenda e das tarefas.</li>
+<li><strong>Reconhecimento de fala do Windows:</strong> usado nas anotações e como reserva do Azure. A versão online envia o áudio à Microsoft.</li>
+<li><strong>Anthropic (Claude):</strong> recebe o texto da conversa, o que o Ezio guardou na memória, os compromissos e tarefas do dia e os que você consultar.</li>
+<li><strong>Google Gemini:</strong> usado como reserva quando o Claude falha. Nesse caso, recebe o mesmo texto da conversa.</li>
+<li><strong>Open-Meteo:</strong> informa o clima. Recebe a localização de uma cidade fixa, não a sua posição.</li>
+</ul>
+<p>Cada serviço trata os dados conforme os próprios termos.</p>
+
+<h2>Microfone</h2>
+<p>Enquanto está ligado, o Ezio espera ouvir o próprio nome, reconhecido no computador. O áudio do pedido fica na memória por poucos segundos e é enviado para transcrição. Em caso de dúvida, um trecho curto também é enviado, para conferir se era com ele. O botão de mudo interrompe a escuta.</p>
+
+<h2>O que fica no computador</h2>
+<ul>
+<li>A autorização do Google, criptografada para o usuário do Windows.</li>
+<li>A memória, o resumo da última conversa e as anotações, em arquivos de texto.</li>
+<li>Registros de funcionamento, que incluem o texto das conversas. Eles ficam no computador até serem apagados por você.</li>
+</ul>
+
+<h2>Remover o acesso e apagar os dados</h2>
+<p>Retire a autorização em <a href="https://myaccount.google.com/connections">Conexões da Conta do Google</a>. Para apagar o que está no computador, exclua a pasta <code>%LOCALAPPDATA%\Ezio</code> e o arquivo <code>ezio_memoria.txt</code> da Área de Trabalho.</p>
+
+<h2>Contato</h2>
+<p>[E-MAIL DE CONTATO]</p>
+</main>
+</body>
+</html>
